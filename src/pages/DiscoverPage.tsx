@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Compass, Loader2, MapPin, Search, Users } from 'lucide-react';
+import { ArrowRight, Compass, Flag, Loader2, MapPin, Search, Users } from 'lucide-react';
 import { PlanCard } from '../components/PlanCard';
+import { ReportModal } from '../components/ReportModal';
+import { useAuth } from '../context/AuthContext';
 import {
   fetchPeople,
   fetchPlans,
@@ -9,6 +11,7 @@ import {
   type PlanWithMeta,
   type PricingFilter,
 } from '../services/plansService';
+import { fetchBlockedUserIds } from '../services/safetyService';
 import {
   APPROVED_CATEGORY_LIST,
   type ApprovedCategory,
@@ -18,6 +21,7 @@ import {
 type DiscoveryTab = 'activity-first' | 'people-first';
 
 export function DiscoverPage() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initialMode: DiscoveryTab =
@@ -36,6 +40,8 @@ export function DiscoverPage() {
   const [dateWindow, setDateWindow] = useState<DateWindowFilter>('all');
   const [pricing, setPricing] = useState<PricingFilter>('all');
   const [hostFilterId, setHostFilterId] = useState<string | null>(null);
+  const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  const [reportTarget, setReportTarget] = useState<{ id: string; name: string } | null>(null);
 
   const [plans, setPlans] = useState<PlanWithMeta[]>([]);
   const [people, setPeople] = useState<Profile[]>([]);
@@ -55,6 +61,11 @@ export function DiscoverPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+
+    fetchBlockedUserIds(user?.id ?? null).then((blocked) => {
+      if (!active) return;
+      setBlockedIds(blocked);
+    });
 
     if (mode === 'activity-first') {
       fetchPlans({
@@ -84,7 +95,7 @@ export function DiscoverPage() {
     return () => {
       active = false;
     };
-  }, [mode, category, search, cityArea, dateWindow, pricing, hostFilterId]);
+  }, [mode, category, search, cityArea, dateWindow, pricing, hostFilterId, user?.id]);
 
   const handleModeChange = (nextMode: DiscoveryTab) => {
     setMode(nextMode);
@@ -320,9 +331,11 @@ export function DiscoverPage() {
           </div>
         ) : (
           <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {plans.map((plan) => (
-              <PlanCard key={plan.id} plan={plan} />
-            ))}
+            {plans
+              .filter((p) => !blockedIds.includes(p.host_id))
+              .map((plan) => (
+                <PlanCard key={plan.id} plan={plan} />
+              ))}
           </div>
         )
       ) : people.length === 0 ? (
@@ -334,7 +347,9 @@ export function DiscoverPage() {
         </div>
       ) : (
         <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {people.map((person) => {
+          {people
+            .filter((person) => !blockedIds.includes(person.id))
+            .map((person) => {
             const name = person.full_name?.trim() || 'PlanMate Member';
             const initials = name
               .split(/\s+/)
@@ -392,19 +407,43 @@ export function DiscoverPage() {
                   <p className="font-mono text-xs text-ink-muted">
                     {person.hosted_count} Hosted • {person.attended_count} Attended
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => viewHostPlans(person.id)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                  >
-                    Hosted plans
-                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setReportTarget({ id: person.id, name })}
+                      aria-label={`Report or block ${name}`}
+                      className="text-ink-muted transition-colors hover:text-accent"
+                      title="Report / Block"
+                    >
+                      <Flag className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => viewHostPlans(person.id)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                    >
+                      Hosted plans
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                    </button>
+                  </div>
                 </div>
               </article>
             );
           })}
         </div>
+      )}
+
+      {reportTarget && (
+        <ReportModal
+          isOpen={Boolean(reportTarget)}
+          onClose={() => setReportTarget(null)}
+          reporterId={user?.id ?? 'preview-user'}
+          targetUserId={reportTarget.id}
+          targetUserName={reportTarget.name}
+          onBlockedOrReported={() => {
+            fetchBlockedUserIds(user?.id ?? null).then(setBlockedIds);
+          }}
+        />
       )}
     </section>
   );

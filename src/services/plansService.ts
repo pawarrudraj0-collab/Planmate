@@ -857,3 +857,188 @@ export function confirmPreviewParticipantSeat(
     }
   }
 }
+
+export function markPreviewPlanCompleted(planId: string): void {
+  const plan = previewPlansStore.find((p) => p.id === planId);
+  if (plan) {
+    plan.status = 'completed';
+  }
+}
+
+export interface DashboardPlanItem {
+  plan: PlanWithMeta;
+  userRole: 'host' | 'guest';
+  userStatus: ParticipantStatus;
+}
+
+export interface HostPendingRequestItem {
+  participantId: string;
+  planId: string;
+  planTitle: string;
+  guest: ParticipantWithProfile['profile'];
+  createdAt: string;
+}
+
+export interface DashboardData {
+  upcomingAndActive: DashboardPlanItem[];
+  hostPendingRequests: HostPendingRequestItem[];
+  completedPlans: DashboardPlanItem[];
+}
+
+export async function fetchDashboardData(userId: string | null): Promise<DashboardData> {
+  if (!isSupabaseConfigured || !supabase || !userId) {
+    const upcomingAndActive: DashboardPlanItem[] = (
+      [
+        {
+          plan: previewPlansStore[1],
+          userRole: 'guest' as const,
+          userStatus: 'approved_pending_payment' as const,
+        },
+        {
+          plan: previewPlansStore[0],
+          userRole: 'host' as const,
+          userStatus: 'confirmed' as const,
+        },
+      ] satisfies DashboardPlanItem[]
+    ).filter((item) => item.plan && item.plan.status !== 'completed');
+
+    const completedFromStore = previewPlansStore
+      .filter((p) => p.status === 'completed')
+      .map((plan) => ({
+        plan,
+        userRole: 'host' as const,
+        userStatus: 'confirmed' as ParticipantStatus,
+      }));
+
+    const fallbackCompleted: DashboardPlanItem = {
+      plan: {
+        ...previewPlansStore[3],
+        id: 'preview-plan-completed-1',
+        title: 'Yeoor Hills Morning Birding & Sketch Walk',
+        status: 'completed',
+      },
+      userRole: 'guest',
+      userStatus: 'confirmed',
+    };
+
+    const hostPendingRequests: HostPendingRequestItem[] = [
+      {
+        participantId: 'pp-req-preview-1',
+        planId: previewPlansStore[0].id,
+        planTitle: previewPlansStore[0].title,
+        guest: PREVIEW_PROFILES[2],
+        createdAt: new Date(Date.now() - 1000 * 60 * 40).toISOString(),
+      },
+    ];
+
+    return {
+      upcomingAndActive,
+      hostPendingRequests,
+      completedPlans:
+        completedFromStore.length > 0 ? completedFromStore : [fallbackCompleted],
+    };
+  }
+
+  const { data: myRows } = await supabase
+    .from('plan_participants')
+    .select(
+      `
+      role,
+      status,
+      plan:plans(
+        *,
+        host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, city, area, hosted_count, attended_count)
+      )
+    `
+    )
+    .eq('user_id', userId)
+    .in('status', ['requested', 'approved_pending_payment', 'confirmed']);
+
+  const upcomingAndActive: DashboardPlanItem[] = [];
+  const completedPlans: DashboardPlanItem[] = [];
+
+  for (const row of (myRows as Array<{
+    role: 'host' | 'guest';
+    status: ParticipantStatus;
+    plan: (Plan & { host: PlanWithMeta['host'] }) | null;
+  }> | null) ?? []) {
+    if (!row.plan) continue;
+    const item: DashboardPlanItem = {
+      plan: {
+        ...row.plan,
+        occupied_seats: 0,
+        confirmed_count: 0,
+      },
+      userRole: row.role,
+      userStatus: row.status,
+    };
+    if (row.plan.status === 'completed') {
+      completedPlans.push(item);
+    } else if (row.plan.status !== 'cancelled') {
+      upcomingAndActive.push(item);
+    }
+  }
+
+  const { data: hostedPlans } = await supabase
+    .from('plans')
+    .select('id, title')
+    .eq('host_id', userId);
+
+  const hostedIds = ((hostedPlans as Array<{ id: string; title: string }> | null) ?? []).map(
+    (p) => p.id
+  );
+  const titleByPlanId = new Map(
+    ((hostedPlans as Array<{ id: string; title: string }> | null) ?? []).map((p) => [
+      p.id,
+      p.title,
+    ])
+  );
+
+  let hostPendingRequests: HostPendingRequestItem[] = [];
+  if (hostedIds.length > 0) {
+    const { data: reqRows } = await supabase
+      .from('plan_participants')
+      .select(
+        `
+        id,
+        plan_id,
+        created_at,
+        guest:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, city, area, hosted_count, attended_count)
+      `
+      )
+      .in('plan_id', hostedIds)
+      .eq('role', 'guest')
+      .eq('status', 'requested')
+      .order('created_at', { ascending: false });
+
+    hostPendingRequests = (
+      (reqRows as Array<{
+        id: string;
+        plan_id: string;
+        created_at: string;
+        guest: ParticipantWithProfile['profile'] | null;
+      }> | null) ?? []
+    ).map((r) => ({
+      participantId: r.id,
+      planId: r.plan_id,
+      planTitle: titleByPlanId.get(r.plan_id) ?? 'Hosted Plan',
+      guest: r.guest ?? {
+        id: 'unknown',
+        full_name: 'Member',
+        username: null,
+        avatar_url: null,
+        city: null,
+        area: null,
+        hosted_count: 0,
+        attended_count: 0,
+      },
+      createdAt: r.created_at,
+    }));
+  }
+
+  return {
+    upcomingAndActive,
+    hostPendingRequests,
+    completedPlans,
+  };
+}

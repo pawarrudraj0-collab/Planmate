@@ -3,12 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
+  Award,
   Calendar,
   Check,
   CheckCircle2,
   Clock,
   CreditCard,
   ExternalLink,
+  Flag,
   Loader2,
   MapPin,
   ShieldAlert,
@@ -16,9 +18,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { FeedbackModal } from '../components/FeedbackModal';
 import { PaymentCheckoutModal } from '../components/PaymentCheckoutModal';
 import { PlanDiscussion } from '../components/PlanDiscussion';
+import { ReportModal } from '../components/ReportModal';
 import { useAuth } from '../context/AuthContext';
+import { completePlan } from '../services/feedbackService';
 import { addPreviewNotification } from '../services/notificationsService';
 import {
   cancelOrLeavePlan,
@@ -51,6 +56,8 @@ export function PlanDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [previewGuestStatus, setPreviewGuestStatus] = useState<ParticipantStatus | null>(null);
   const [previewAsHost, setPreviewAsHost] = useState(false);
 
@@ -185,15 +192,21 @@ export function PlanDetailPage() {
     }
   };
 
-  const handleHostStatusChange = async (nextStatus: 'open' | 'cancelled') => {
+  const handleHostStatusChange = async (nextStatus: 'open' | 'cancelled' | 'completed') => {
     setActionError(null);
     setActionNotice(null);
     setActionBusy(`status-${nextStatus}`);
     try {
-      const res = await cancelOrLeavePlan(plan.id, { asHost: true, nextStatus });
+      const res =
+        nextStatus === 'completed'
+          ? await completePlan(plan.id, plan.title)
+          : await cancelOrLeavePlan(plan.id, { asHost: true, nextStatus });
       if (res.error) {
         setActionError(res.error);
         return;
+      }
+      if (nextStatus === 'completed') {
+        setActionNotice('Plan marked completed! Confirmed participants can now leave feedback.');
       }
       await loadDetail();
     } finally {
@@ -279,25 +292,38 @@ export function PlanDetailPage() {
 
         {/* Right Column: Plan Details, Pricing, Dynamic Action Box, Host Management */}
         <div className="space-y-6 lg:col-span-7">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-ink">
-              {plan.category}
-            </span>
-            <span
-              className={`rounded-full border px-3 py-1 font-mono text-xs font-semibold uppercase ${
-                plan.status === 'open'
-                  ? 'border-primary/40 bg-primary/10 text-primary'
-                  : plan.status === 'full'
-                    ? 'border-accent/40 bg-accent/15 text-accent'
-                    : 'border-border bg-surface text-ink-muted'
-              }`}
-            >
-              {plan.status}
-            </span>
-            {plan.is_sample_preview && (
-              <span className="rounded-full border border-border bg-surface px-3 py-1 font-mono text-[11px] text-ink-muted">
-                Sample Preview
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-ink">
+                {plan.category}
               </span>
+              <span
+                className={`rounded-full border px-3 py-1 font-mono text-xs font-semibold uppercase ${
+                  plan.status === 'open'
+                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    : plan.status === 'full'
+                      ? 'border-accent/40 bg-accent/15 text-accent'
+                      : 'border-border bg-surface text-ink-muted'
+                }`}
+              >
+                {plan.status}
+              </span>
+              {plan.is_sample_preview && (
+                <span className="rounded-full border border-border bg-surface px-3 py-1 font-mono text-[11px] text-ink-muted">
+                  Sample Preview
+                </span>
+              )}
+            </div>
+
+            {!isHost && (
+              <button
+                type="button"
+                onClick={() => setReportOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-ink-muted transition-colors hover:border-accent/40 hover:text-accent"
+              >
+                <Flag className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Report / Block
+              </button>
             )}
           </div>
 
@@ -472,12 +498,27 @@ export function PlanDetailPage() {
                     <div className="flex items-center gap-2.5">
                       <CheckCircle2 className="h-5 w-5 text-primary" strokeWidth={1.75} />
                       <div>
-                        <p className="text-sm font-semibold text-ink">Confirmed Ticket Pass</p>
+                        <p className="text-sm font-semibold text-ink">
+                          {plan.status === 'completed' ? 'Activity Completed' : 'Confirmed Ticket Pass'}
+                        </p>
                         <p className="font-mono text-xs text-ink-muted">
-                          Your seat is locked for {formattedDate}.
+                          {plan.status === 'completed'
+                            ? 'Share peer recognition tags with your host and fellow attendees.'
+                            : `Your seat is locked for ${formattedDate}.`}
                         </p>
                       </div>
                     </div>
+
+                    {plan.status === 'completed' && (
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackOpen(true)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-ink"
+                      >
+                        <Award className="h-3.5 w-3.5" />
+                        Leave Feedback
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : effectiveStatus === 'declined' ? (
@@ -573,7 +614,7 @@ export function PlanDetailPage() {
                   <h2 className="font-serif text-2xl text-ink">Manage Requests & Capacity</h2>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {plan.status === 'draft' && (
                     <button
                       type="button"
@@ -584,14 +625,34 @@ export function PlanDetailPage() {
                       Publish Draft
                     </button>
                   )}
-                  {(plan.status === 'open' || plan.status === 'full') && (
+                  {(plan.status === 'open' || plan.status === 'full' || plan.status === 'in_progress') && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={actionBusy === 'status-completed'}
+                        onClick={() => handleHostStatusChange('completed')}
+                        className="rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-ink disabled:opacity-50"
+                      >
+                        {actionBusy === 'status-completed' ? 'Completing…' : 'Mark Completed'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusy === 'status-cancelled'}
+                        onClick={() => handleHostStatusChange('cancelled')}
+                        className="rounded-full border border-accent/40 bg-accent/10 px-4 py-1.5 text-xs font-semibold text-accent"
+                      >
+                        Cancel Plan
+                      </button>
+                    </>
+                  )}
+                  {plan.status === 'completed' && (
                     <button
                       type="button"
-                      disabled={actionBusy === 'status-cancelled'}
-                      onClick={() => handleHostStatusChange('cancelled')}
-                      className="rounded-full border border-accent/40 bg-accent/10 px-4 py-1.5 text-xs font-semibold text-accent"
+                      onClick={() => setFeedbackOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-ink"
                     >
-                      Cancel Plan
+                      <Award className="h-3.5 w-3.5" />
+                      Leave Feedback
                     </button>
                   )}
                 </div>
@@ -742,6 +803,24 @@ export function PlanDetailPage() {
             });
           }
         }}
+      />
+      <FeedbackModal
+        isOpen={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        planId={plan.id}
+        planTitle={plan.title}
+        currentUserId={user?.id ?? 'preview-user'}
+        participants={participants}
+      />
+
+      <ReportModal
+        isOpen={reportOpen}
+        onClose={() => setReportOpen(false)}
+        reporterId={user?.id ?? 'preview-user'}
+        targetUserId={plan.host_id}
+        targetUserName={plan.host.full_name}
+        targetPlanId={plan.id}
+        targetPlanTitle={plan.title}
       />
     </section>
   );

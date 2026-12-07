@@ -2,8 +2,10 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { CreatePlanPage } from './pages/CreatePlanPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { DiscoverPage } from './pages/DiscoverPage';
 import { LandingPage } from './pages/LandingPage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -21,28 +23,10 @@ export function App() {
               <Route path="/discover" element={<DiscoverPage />} />
               <Route path="/plans/new" element={<CreatePlanPage />} />
               <Route path="/plans/:id" element={<PlanDetailPage />} />
-              <Route
-                path="/dashboard"
-                element={
-                  <PlaceholderPage
-                    title="Dashboard"
-                    phase="Phase 4"
-                    description="Manage hosted plans, review incoming join requests, track accepted seats vs. paid bookings, and collect post-activity feedback."
-                  />
-                }
-              />
+              <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/auth" element={<AuthPage />} />
               <Route path="/onboarding" element={<OnboardingPage />} />
-              <Route
-                path="/admin"
-                element={
-                  <PlaceholderPage
-                    title="Admin Console"
-                    phase="Phase 5"
-                    description="Moderation, dispute resolution, and operational oversight for PlanMate hosts and plans."
-                  />
-                }
-              />
+              <Route path="/admin" element={<AdminPage />} />
               <Route
                 path="*"
                 element={
