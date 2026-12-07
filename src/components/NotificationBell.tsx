@@ -7,6 +7,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   subscribeToNotifications,
+  syncUpcomingPlanReminders,
 } from '../services/notificationsService';
 import type { Notification } from '../types/planmate';
 
@@ -24,8 +25,10 @@ export function NotificationBell() {
     if (!shouldShow) return;
     let active = true;
 
-    fetchNotifications(userId).then((res) => {
-      if (active) setItems(res);
+    syncUpcomingPlanReminders(userId).then(() => {
+      fetchNotifications(userId).then((res) => {
+        if (active) setItems(res);
+      });
     });
 
     const unsubscribe = subscribeToNotifications(userId, (latest) => {

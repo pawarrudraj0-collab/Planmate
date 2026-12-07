@@ -126,3 +126,79 @@ export function subscribeToNotifications(
     client.removeChannel(channel);
   };
 }
+
+/**
+ * Checks hosted or confirmed plans starting within the next 24 hours and
+ * inserts at most one 'starting_soon' notification per (user_id, plan_id).
+ */
+export async function syncUpcomingPlanReminders(userId: string | null): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !userId) return;
+
+  const now = new Date();
+  const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+  const { data: participations, error } = await supabase
+    .from('plan_participants')
+    .select(
+      `
+      plan_id,
+      plan:plans!plan_participants_plan_id_fkey(id, title, starts_at, status)
+    `
+    )
+    .eq('user_id', userId)
+    .eq('status', 'confirmed');
+
+  if (error || !participations) return;
+
+  const upcoming = (
+    participations as unknown as Array<{
+      plan_id: string;
+      plan: { id: string; title: string; starts_at: string; status: string } | null;
+    }>
+  ).filter((row) => {
+    if (!row.plan) return false;
+    if (row.plan.status !== 'open' && row.plan.status !== 'full') return false;
+    const startsAt = new Date(row.plan.starts_at);
+    return startsAt > now && startsAt <= in24h;
+  });
+
+  if (upcoming.length === 0) return;
+
+  const { data: existingReminders } = await supabase
+    .from('notifications')
+    .select('link')
+    .eq('user_id', userId)
+    .eq('type', 'starting_soon');
+
+  const existingLinks = new Set(
+    ((existingReminders as Array<{ link: string | null }> | null) ?? [])
+      .map((r) => r.link)
+      .filter((v): v is string => Boolean(v))
+  );
+
+  for (const row of upcoming) {
+    if (!row.plan) continue;
+    const link = `/plans/${row.plan.id}`;
+    const cacheKey = `pm_reminded_${userId}_${row.plan.id}`;
+    if (existingLinks.has(link) || window.localStorage.getItem(cacheKey) === '1') {
+      continue;
+    }
+
+    const startTimeLabel = new Date(row.plan.starts_at).toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+
+    const { error: insertErr } = await supabase.from('notifications').insert({
+      user_id: userId,
+      type: 'starting_soon',
+      title: 'Starting within 24 hours',
+      body: `"${row.plan.title}" begins at ${startTimeLabel}.`,
+      link,
+    });
+
+    if (!insertErr) {
+      window.localStorage.setItem(cacheKey, '1');
+    }
+  }
+}

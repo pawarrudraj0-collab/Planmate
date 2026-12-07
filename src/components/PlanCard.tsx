@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Calendar, MapPin, ShieldCheck, Users } from 'lucide-react';
+import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import type { PlanWithMeta } from '../services/plansService';
 import type { SamplePlan } from '../types/plan';
 
@@ -21,10 +22,10 @@ export function PlanCard({ plan }: PlanCardProps) {
   const id = plan.id;
   const title = plan.title;
   const category = plan.category;
-  const imageUrl = legacy
-    ? plan.imageUrl
-    : plan.cover_image_url ||
-      'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=900&q=80';
+  const fallbackCover =
+    'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=900&q=80';
+  const imageUrl =
+    sanitizeHttpUrl(legacy ? plan.imageUrl : plan.cover_image_url) ?? fallbackCover;
   const imageAlt = legacy ? plan.imageAlt : `${plan.title} activity cover`;
 
   const dateText = legacy
@@ -51,13 +52,11 @@ export function PlanCard({ plan }: PlanCardProps) {
       : 'Open join';
 
   const isFree = legacy ? plan.pricing.isFree : !plan.is_paid;
-  const currencySymbol = legacy ? '$' : '₹';
   const basePrice = legacy ? plan.pricing.baseTicket : plan.base_price_inr;
   const platformFee = legacy ? plan.pricing.platformFee : plan.platform_fee_inr;
   const total = basePrice + platformFee;
 
-  const formatMoney = (amount: number) =>
-    legacy ? `${currencySymbol}${amount.toFixed(2)}` : `${currencySymbol}${amount.toLocaleString('en-IN')}`;
+  const formatMoney = (amount: number) => `₹${amount.toLocaleString('en-IN')}`;
 
   const spotsTaken = legacy ? plan.spotsTaken : plan.occupied_seats;
   const capacity = plan.capacity;

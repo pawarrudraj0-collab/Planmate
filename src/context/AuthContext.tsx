@@ -47,6 +47,7 @@ function computeIsOnboarded(profile: Profile | null): boolean {
   return Boolean(
     profile.full_name?.trim() &&
       profile.city?.trim() &&
+      profile.area?.trim() &&
       Array.isArray(profile.interests) &&
       profile.interests.length > 0
   );

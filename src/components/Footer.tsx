@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { APPROVED_CATEGORIES } from '../data/samplePlans';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 export function Footer() {
   return (
@@ -15,7 +16,9 @@ export function Footer() {
               Intent first, transparent capacity, and zero social-feed noise.
             </p>
             <p className="mt-4 font-mono text-xs text-ink-muted">
-              Phase 1 Foundation · Sample preview mode (no live backend connected yet)
+              {isSupabaseConfigured
+                ? 'Live Supabase backend connected · INR (₹) ticketing'
+                : 'Local Preview Mode · Configure .env for live Supabase'}
             </p>
           </div>
 

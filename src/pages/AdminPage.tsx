@@ -64,18 +64,30 @@ export function AdminPage() {
     reportId: string,
     status: 'resolved' | 'dismissed'
   ) => {
+    if (!isAdmin) return;
     setBusyId(reportId);
     setNotice(null);
-    await updateReportStatus(reportId, status);
+    const res = await updateReportStatus(reportId, status);
+    if (res.error) {
+      setNotice(res.error);
+      setBusyId(null);
+      return;
+    }
     await loadData();
     setNotice(`Report marked as ${status}.`);
     setBusyId(null);
   };
 
   const handleCancelPlan = async (planId: string, reportId: string) => {
+    if (!isAdmin) return;
     setBusyId(reportId);
     setNotice(null);
-    await adminCancelFlaggedPlan(planId, reportId);
+    const res = await adminCancelFlaggedPlan(planId, reportId);
+    if (res.error) {
+      setNotice(res.error);
+      setBusyId(null);
+      return;
+    }
     await loadData();
     setNotice('Flagged plan cancelled and report marked resolved.');
     setBusyId(null);

@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import {
   COVER_IMAGE_PRESETS,
   calculatePlatformFeeInr,
@@ -96,6 +97,13 @@ export function CreatePlanPage() {
       return;
     }
 
+    const safeCoverUrl = sanitizeHttpUrl(coverImageUrl) ?? COVER_IMAGE_PRESETS[0].url;
+    const safeMapUrl = mapUrl.trim() ? sanitizeHttpUrl(mapUrl) : null;
+    if (mapUrl.trim() && !safeMapUrl) {
+      setError('Google Maps link must start with http:// or https://.');
+      return;
+    }
+
     const startsAt = new Date(`${date}T${startTime}`).toISOString();
     const endsAt = endTime ? new Date(`${date}T${endTime}`).toISOString() : undefined;
 
@@ -106,13 +114,13 @@ export function CreatePlanPage() {
         title,
         category,
         description,
-        coverImageUrl,
+        coverImageUrl: safeCoverUrl,
         startsAt,
         endsAt,
         locationName,
         city,
         area,
-        mapUrl,
+        mapUrl: safeMapUrl ?? undefined,
         capacity,
         requiresApproval,
         requiresRiskWaiver,
@@ -542,7 +550,7 @@ export function CreatePlanPage() {
 
             <div className="aspect-[16/10] bg-surface">
               <img
-                src={coverImageUrl || COVER_IMAGE_PRESETS[0].url}
+                src={sanitizeHttpUrl(coverImageUrl) ?? COVER_IMAGE_PRESETS[0].url}
                 alt="Plan cover preview"
                 className="h-full w-full object-cover"
               />

@@ -25,7 +25,15 @@ export function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => {
+    const queryErr = searchParams.get('error_description') || searchParams.get('error');
+    if (queryErr) return queryErr;
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      return hashParams.get('error_description') || hashParams.get('error');
+    }
+    return null;
+  });
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   useEffect(() => {

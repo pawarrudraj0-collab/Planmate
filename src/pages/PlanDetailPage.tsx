@@ -23,6 +23,7 @@ import { PaymentCheckoutModal } from '../components/PaymentCheckoutModal';
 import { PlanDiscussion } from '../components/PlanDiscussion';
 import { ReportModal } from '../components/ReportModal';
 import { useAuth } from '../context/AuthContext';
+import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import { completePlan } from '../services/feedbackService';
 import { addPreviewNotification } from '../services/notificationsService';
 import {
@@ -230,7 +231,7 @@ export function PlanDetailPage() {
           <div className="overflow-hidden rounded-2xl border border-border bg-surface">
             <img
               src={
-                plan.cover_image_url ||
+                sanitizeHttpUrl(plan.cover_image_url) ??
                 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=900&q=80'
               }
               alt={plan.title}
@@ -355,11 +356,11 @@ export function PlanDetailPage() {
                 <p className="mt-0.5 text-xs text-ink-muted">
                   {[plan.area, plan.city].filter(Boolean).join(', ')}
                 </p>
-                {plan.map_url && (
+                {sanitizeHttpUrl(plan.map_url) && (
                   <a
-                    href={plan.map_url}
+                    href={sanitizeHttpUrl(plan.map_url)!}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary hover:underline"
                   >
                     Open in Maps

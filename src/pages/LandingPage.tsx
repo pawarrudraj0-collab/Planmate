@@ -166,7 +166,7 @@ export function LandingPage() {
                       </p>
                     </div>
                     <div className="mt-3 flex items-center justify-between border-t border-border pt-2 font-mono text-[11px] text-ink-muted">
-                      <span>$24.00 + $2.10 fee</span>
+                      <span>₹650 + ₹65 fee</span>
                       <span className="font-semibold text-ink">6/8 seats</span>
                     </div>
                   </div>
