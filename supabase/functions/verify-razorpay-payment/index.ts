@@ -139,6 +139,25 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ verified: true, status: 'captured', already_processed: true });
   }
 
+  const { data: participantRow } = await adminClient
+    .from('plan_participants')
+    .select('id, status, payment_hold_expires_at')
+    .eq('id', paymentRow.participant_id)
+    .maybeSingle();
+
+  if (
+    !participantRow ||
+    participantRow.status !== 'approved_pending_payment' ||
+    (participantRow.payment_hold_expires_at &&
+      new Date(participantRow.payment_hold_expires_at).getTime() < Date.now())
+  ) {
+    await adminClient.rpc('release_expired_seat_holds', { p_plan_id: paymentRow.plan_id });
+    return jsonResponse(
+      { error: 'Seat hold expired before payment verification. Please contact support for a refund.' },
+      409
+    );
+  }
+
   const nowIso = new Date().toISOString();
 
   const { error: payUpdateErr } = await adminClient
@@ -156,7 +175,10 @@ Deno.serve(async (req: Request) => {
 
   const { error: partUpdateErr } = await adminClient
     .from('plan_participants')
-    .update({ status: 'confirmed' })
+    .update({
+      status: 'confirmed',
+      payment_hold_expires_at: null,
+    })
     .eq('id', paymentRow.participant_id)
     .eq('status', 'approved_pending_payment');
 

@@ -420,7 +420,7 @@ export async function fetchPlans(filters: FetchPlansFilters = {}): Promise<PlanW
       `
       *,
       host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, city, area, hosted_count, attended_count),
-      plan_participants(role, status)
+      plan_participants(role, status, payment_hold_expires_at)
     `
     )
     .in('status', ['open', 'full', 'in_progress'])
@@ -443,12 +443,21 @@ export async function fetchPlans(filters: FetchPlansFilters = {}): Promise<PlanW
     return [];
   }
 
+  const nowMs = Date.now();
   const mapped: PlanWithMeta[] = (data as Array<Record<string, unknown>>).map((row) => {
-    const participants = (row.plan_participants as Array<{ role: string; status: ParticipantStatus }>) ?? [];
+    const participants =
+      (row.plan_participants as Array<{
+        role: string;
+        status: ParticipantStatus;
+        payment_hold_expires_at?: string | null;
+      }>) ?? [];
     const guestHeld = participants.filter(
       (p) =>
         p.role === 'guest' &&
-        (p.status === 'approved_pending_payment' || p.status === 'confirmed')
+        (p.status === 'confirmed' ||
+          (p.status === 'approved_pending_payment' &&
+            (!p.payment_hold_expires_at ||
+              new Date(p.payment_hold_expires_at).getTime() > nowMs)))
     ).length;
     const confirmedCount = participants.filter(
       (p) => p.role === 'guest' && p.status === 'confirmed'
@@ -553,12 +562,41 @@ const SAMPLE_ID_ALIAS: Record<string, string> = {
   'sample-rooftop-cinema': 'preview-plan-5',
 };
 
+function releasePreviewExpiredHolds(planId: string): void {
+  const plan = previewPlansStore.find((p) => p.id === planId);
+  if (!plan) return;
+  const list = previewParticipantsStore[planId] ?? [];
+  const nowMs = Date.now();
+  let released = 0;
+
+  for (const p of list) {
+    if (
+      p.role === 'guest' &&
+      p.status === 'approved_pending_payment' &&
+      p.payment_hold_expires_at &&
+      new Date(p.payment_hold_expires_at).getTime() < nowMs
+    ) {
+      p.status = 'cancelled';
+      p.payment_hold_expires_at = null;
+      released += 1;
+    }
+  }
+
+  if (released > 0) {
+    plan.occupied_seats = Math.max(0, plan.occupied_seats - released);
+    if (plan.status === 'full' && plan.occupied_seats < plan.capacity) {
+      plan.status = 'open';
+    }
+  }
+}
+
 export async function fetchPlanById(
   planId: string,
   currentUserId?: string | null
 ): Promise<PlanDetailData | null> {
   if (!isSupabaseConfigured || !supabase) {
     const resolvedId = SAMPLE_ID_ALIAS[planId] ?? planId;
+    releasePreviewExpiredHolds(resolvedId);
     const found = previewPlansStore.find((p) => p.id === resolvedId);
     if (!found) return null;
     const participants = previewParticipantsStore[resolvedId] ?? [
@@ -569,6 +607,7 @@ export async function fetchPlanById(
         role: 'host',
         status: 'confirmed',
         waiver_accepted_at: null,
+        payment_hold_expires_at: null,
         created_at: found.created_at,
         profile: found.host,
       },
@@ -578,8 +617,8 @@ export async function fetchPlanById(
       : null;
 
     return {
-      plan: found,
-      participants,
+      plan: { ...found },
+      participants: [...participants],
       currentUserParticipant,
     };
   }
@@ -624,10 +663,14 @@ export async function fetchPlanById(
     },
   }));
 
+  const nowMs = Date.now();
   const guestHeld = participants.filter(
     (p) =>
       p.role === 'guest' &&
-      (p.status === 'approved_pending_payment' || p.status === 'confirmed')
+      (p.status === 'confirmed' ||
+        (p.status === 'approved_pending_payment' &&
+          (!p.payment_hold_expires_at ||
+            new Date(p.payment_hold_expires_at).getTime() > nowMs)))
   ).length;
   const confirmedCount = participants.filter(
     (p) => p.role === 'guest' && p.status === 'confirmed'
@@ -733,16 +776,92 @@ export async function createPlan(
   return { plan: full?.plan ?? null, error: null };
 }
 
+function isPlanFullErrorMessage(message: string): boolean {
+  const lower = message.toLowerCase();
+  return lower.includes('plan_full') || lower.includes('full capacity');
+}
+
 export async function requestToJoinPlan(
   planId: string,
-  waiverAccepted: boolean
-): Promise<{ participant: PlanParticipant | null; error: string | null }> {
+  waiverAccepted: boolean,
+  previewUser?: { id: string; name: string }
+): Promise<{ participant: PlanParticipant | null; error: string | null; isPlanFull?: boolean }> {
   if (!isSupabaseConfigured || !supabase) {
-    return {
-      participant: null,
-      error:
-        'Joining plans requires a live Supabase connection. Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.',
+    const resolvedId = SAMPLE_ID_ALIAS[planId] ?? planId;
+    releasePreviewExpiredHolds(resolvedId);
+    const plan = previewPlansStore.find((p) => p.id === resolvedId);
+    if (!plan) {
+      return { participant: null, error: 'Plan not found.' };
+    }
+    if (plan.status === 'full' || plan.occupied_seats >= plan.capacity) {
+      plan.status = 'full';
+      return {
+        participant: null,
+        error: 'Someone just grabbed the last spot—this plan is now full.',
+        isPlanFull: true,
+      };
+    }
+    if (plan.status !== 'open') {
+      return { participant: null, error: `Plan is not open (status: ${plan.status}).` };
+    }
+    if (plan.requires_risk_waiver && !waiverAccepted) {
+      return { participant: null, error: 'Please accept the activity risk waiver before joining.' };
+    }
+
+    const nextStatus: ParticipantStatus = plan.requires_approval
+      ? 'requested'
+      : plan.is_paid
+        ? 'approved_pending_payment'
+        : 'confirmed';
+
+    const holdExpiresAt =
+      nextStatus === 'approved_pending_payment'
+        ? new Date(Date.now() + 15 * 60 * 1000).toISOString()
+        : null;
+
+    const uid = previewUser?.id ?? 'preview-user';
+    const uname = previewUser?.name ?? 'Preview Member';
+    const list = (previewParticipantsStore[resolvedId] = previewParticipantsStore[resolvedId] ?? []);
+    const existing = list.find((p) => p.user_id === uid);
+
+    const record: ParticipantWithProfile = existing ?? {
+      id: `pp-preview-${Date.now()}`,
+      plan_id: resolvedId,
+      user_id: uid,
+      role: 'guest',
+      status: nextStatus,
+      waiver_accepted_at: plan.requires_risk_waiver ? new Date().toISOString() : null,
+      payment_hold_expires_at: holdExpiresAt,
+      created_at: new Date().toISOString(),
+      profile: {
+        id: uid,
+        full_name: uname,
+        username: 'preview_member',
+        avatar_url: null,
+        city: 'Mumbai',
+        area: 'Bandra',
+        hosted_count: 1,
+        attended_count: 3,
+      },
     };
+
+    record.status = nextStatus;
+    record.payment_hold_expires_at = holdExpiresAt;
+    if (!existing) {
+      list.push(record);
+    }
+
+    if (nextStatus === 'approved_pending_payment' || nextStatus === 'confirmed') {
+      plan.occupied_seats += 1;
+      if (nextStatus === 'confirmed') {
+        plan.confirmed_count += 1;
+      }
+      if (plan.occupied_seats >= plan.capacity) {
+        plan.status = 'full';
+      }
+    }
+
+    return { participant: record, error: null };
   }
 
   const { data, error } = await supabase.rpc('request_to_join_plan', {
@@ -751,6 +870,13 @@ export async function requestToJoinPlan(
   });
 
   if (error) {
+    if (isPlanFullErrorMessage(error.message)) {
+      return {
+        participant: null,
+        error: 'Someone just grabbed the last spot—this plan is now full.',
+        isPlanFull: true,
+      };
+    }
     return { participant: null, error: error.message };
   }
 
@@ -760,7 +886,7 @@ export async function requestToJoinPlan(
 export async function decideJoinRequest(
   participantId: string,
   decision: 'approved' | 'declined'
-): Promise<{ participant: PlanParticipant | null; error: string | null }> {
+): Promise<{ participant: PlanParticipant | null; error: string | null; isPlanFull?: boolean }> {
   if (!isSupabaseConfigured || !supabase) {
     return {
       participant: null,
@@ -775,6 +901,13 @@ export async function decideJoinRequest(
   });
 
   if (error) {
+    if (isPlanFullErrorMessage(error.message)) {
+      return {
+        participant: null,
+        error: 'Someone just grabbed the last spot—this plan is now full.',
+        isPlanFull: true,
+      };
+    }
     return { participant: null, error: error.message };
   }
 
@@ -828,6 +961,7 @@ export function confirmPreviewParticipantSeat(
 
   if (existing) {
     existing.status = 'confirmed';
+    existing.payment_hold_expires_at = null;
   } else {
     previewParticipantsStore[planId] = [
       ...existingList,

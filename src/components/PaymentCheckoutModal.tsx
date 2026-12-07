@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   CreditCard,
   Loader2,
   ShieldCheck,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   createRazorpayOrder,
+  isHoldExpired,
   isRazorpayLiveConfigured,
   openRazorpayCheckout,
 } from '../services/paymentsService';
@@ -20,10 +22,22 @@ interface PaymentCheckoutModalProps {
   planTitle: string;
   basePriceInr: number;
   platformFeeInr: number;
+  holdExpiresAt?: string | null;
   userEmail?: string | null;
   userName?: string | null;
   onPaymentConfirmed: () => Promise<void> | void;
+  onHoldExpired?: () => Promise<void> | void;
   onSimulatePreviewPayment?: (outcome: 'success' | 'failure') => Promise<void> | void;
+}
+
+function formatHoldRemaining(holdExpiresAt?: string | null): string | null {
+  if (!holdExpiresAt) return null;
+  const diffMs = new Date(holdExpiresAt).getTime() - Date.now();
+  if (diffMs <= 0) return 'Expired';
+  const totalSec = Math.floor(diffMs / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export function PaymentCheckoutModal({
@@ -33,24 +47,49 @@ export function PaymentCheckoutModal({
   planTitle,
   basePriceInr,
   platformFeeInr,
+  holdExpiresAt,
   userEmail,
   userName,
   onPaymentConfirmed,
+  onHoldExpired,
   onSimulatePreviewPayment,
 }: PaymentCheckoutModalProps) {
   const [busy, setBusy] = useState<'live' | 'sim-success' | 'sim-fail' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [capturedMessage, setCapturedMessage] = useState<string | null>(null);
+  const [holdLabel, setHoldLabel] = useState<string | null>(() =>
+    formatHoldRemaining(holdExpiresAt)
+  );
+
+  useEffect(() => {
+    if (!isOpen || !holdExpiresAt) return;
+    setHoldLabel(formatHoldRemaining(holdExpiresAt));
+    const timer = window.setInterval(() => {
+      const next = formatHoldRemaining(holdExpiresAt);
+      setHoldLabel(next);
+      if (next === 'Expired') {
+        window.clearInterval(timer);
+        onHoldExpired?.();
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isOpen, holdExpiresAt, onHoldExpired]);
 
   if (!isOpen) return null;
 
+  const holdExpired = isHoldExpired(holdExpiresAt);
   const totalInr = basePriceInr + platformFeeInr;
 
   const handleLiveCheckout = async () => {
+    if (holdExpired) {
+      setError('Your 15-minute seat hold has expired. Please request to join again.');
+      await onHoldExpired?.();
+      return;
+    }
     setError(null);
     setBusy('live');
 
-    const { data: order, error: orderErr } = await createRazorpayOrder(planId);
+    const { data: order, error: orderErr } = await createRazorpayOrder(planId, holdExpiresAt);
     if (orderErr || !order) {
       setError(orderErr ?? 'Unable to create Razorpay order.');
       setBusy(null);
@@ -129,6 +168,13 @@ export function PaymentCheckoutModal({
         </div>
 
         <p className="mt-4 text-sm font-medium text-ink">{planTitle}</p>
+
+        {holdLabel && (
+          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 font-mono text-[11px] text-accent">
+            <Clock className="h-3 w-3" />
+            {holdExpired ? 'Seat hold expired' : `Seat held for ${holdLabel} remaining`}
+          </div>
+        )}
 
         {/* Itemized INR Breakdown */}
         <div className="mt-4 space-y-2 rounded-xl border border-border bg-surface/65 p-4 font-mono text-xs">

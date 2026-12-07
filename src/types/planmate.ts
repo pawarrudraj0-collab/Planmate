@@ -84,6 +84,7 @@ export interface PlanParticipant {
   role: ParticipantRole;
   status: ParticipantStatus;
   waiver_accepted_at: string | null;
+  payment_hold_expires_at?: string | null;
   created_at: string;
 }
 

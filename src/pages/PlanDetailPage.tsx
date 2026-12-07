@@ -24,6 +24,7 @@ import { PlanDiscussion } from '../components/PlanDiscussion';
 import { ReportModal } from '../components/ReportModal';
 import { useAuth } from '../context/AuthContext';
 import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { completePlan } from '../services/feedbackService';
 import { addPreviewNotification } from '../services/notificationsService';
 import {
@@ -73,6 +74,34 @@ export function PlanDetailPage() {
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+
+  // Subscribe to Realtime updates on this plan & its participants so last-seat changes sync live
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !id) return;
+    const client = supabase;
+
+    const channel = client
+      .channel(`plan-live-${id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'plans', filter: `id=eq.${id}` },
+        () => {
+          loadDetail();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'plan_participants', filter: `plan_id=eq.${id}` },
+        () => {
+          loadDetail();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      client.removeChannel(channel);
+    };
+  }, [id, loadDetail]);
 
   if (loading) {
     return (
@@ -149,10 +178,20 @@ export function PlanDetailPage() {
 
     setActionBusy('join');
     try {
-      const res = await requestToJoinPlan(plan.id, waiverAccepted);
+      const res = await requestToJoinPlan(
+        plan.id,
+        waiverAccepted,
+        !isConfigured
+          ? { id: 'preview-user', name: profile?.full_name || 'Preview Member' }
+          : undefined
+      );
       if (res.error) {
         setActionError(res.error);
+        await loadDetail();
         return;
+      }
+      if (!isConfigured && res.participant) {
+        setPreviewGuestStatus(res.participant.status);
       }
       await loadDetail();
     } finally {
@@ -185,6 +224,9 @@ export function PlanDetailPage() {
       const res = await decideJoinRequest(participantId, decision);
       if (res.error) {
         setActionError(res.error);
+        if (res.isPlanFull) {
+          await loadDetail();
+        }
         return;
       }
       await loadDetail();
@@ -482,8 +524,8 @@ export function PlanDetailPage() {
                     Approved! Complete payment to lock your seat
                   </div>
                   <p className="text-xs leading-relaxed text-ink-muted">
-                    Your seat is temporarily held pending payment verification. Complete checkout
-                    to move to Confirmed status.
+                    Seat held for 15 mins — complete payment to lock your spot before the hold
+                    expires and releases back to the waitlist.
                   </p>
                   <button
                     type="button"
@@ -783,8 +825,13 @@ export function PlanDetailPage() {
         planTitle={plan.title}
         basePriceInr={plan.base_price_inr}
         platformFeeInr={plan.platform_fee_inr}
+        holdExpiresAt={currentUserParticipant?.payment_hold_expires_at}
         userEmail={user?.email}
         userName={profile?.full_name}
+        onHoldExpired={async () => {
+          if (!isConfigured) setPreviewGuestStatus(null);
+          await loadDetail();
+        }}
         onPaymentConfirmed={async () => {
           await loadDetail();
         }}

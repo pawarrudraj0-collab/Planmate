@@ -53,9 +53,21 @@ export function loadRazorpayScript(): Promise<boolean> {
   });
 }
 
+export function isHoldExpired(holdExpiresAt?: string | null): boolean {
+  if (!holdExpiresAt) return false;
+  return new Date(holdExpiresAt).getTime() <= Date.now();
+}
+
 export async function createRazorpayOrder(
-  planId: string
+  planId: string,
+  holdExpiresAt?: string | null
 ): Promise<{ data: CreateOrderResponse | null; error: string | null }> {
+  if (isHoldExpired(holdExpiresAt)) {
+    return {
+      data: null,
+      error: 'Your 15-minute seat hold has expired. Please request to join again.',
+    };
+  }
   if (!supabase) {
     return { data: null, error: 'Supabase client is not configured.' };
   }

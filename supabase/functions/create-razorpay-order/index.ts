@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: participant, error: partErr } = await adminClient
     .from('plan_participants')
-    .select('id, status')
+    .select('id, status, payment_hold_expires_at')
     .eq('plan_id', planId)
     .eq('user_id', user.id)
     .eq('role', 'guest')
@@ -79,6 +79,17 @@ Deno.serve(async (req: Request) => {
   if (participant.status !== 'approved_pending_payment') {
     return jsonResponse(
       { error: `Participant status must be approved_pending_payment (found: ${participant.status})` },
+      409
+    );
+  }
+
+  if (
+    participant.payment_hold_expires_at &&
+    new Date(participant.payment_hold_expires_at).getTime() < Date.now()
+  ) {
+    await adminClient.rpc('release_expired_seat_holds', { p_plan_id: planId });
+    return jsonResponse(
+      { error: 'Your 15-minute seat hold has expired. Please request to join again if seats are available.' },
       409
     );
   }
