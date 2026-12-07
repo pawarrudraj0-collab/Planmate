@@ -3,9 +3,12 @@ import { Layout } from './components/Layout';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthPage } from './pages/AuthPage';
+import { CreatePlanPage } from './pages/CreatePlanPage';
+import { DiscoverPage } from './pages/DiscoverPage';
 import { LandingPage } from './pages/LandingPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { PlanDetailPage } from './pages/PlanDetailPage';
 
 export function App() {
   return (
@@ -15,36 +18,9 @@ export function App() {
           <Routes>
             <Route element={<Layout />}>
               <Route path="/" element={<LandingPage />} />
-              <Route
-                path="/discover"
-                element={
-                  <PlaceholderPage
-                    title="Discover Plans & People"
-                    phase="Phase 2"
-                    description="Activity-first discovery by default with an optional People-first mode, filtered across the five approved PlanMate categories."
-                  />
-                }
-              />
-              <Route
-                path="/plans/new"
-                element={
-                  <PlaceholderPage
-                    title="Create a Plan"
-                    phase="Phase 3"
-                    description="Structured plan creation with category selection, capacity limits, host approval mode, and transparent base ticket + platform fee pricing."
-                  />
-                }
-              />
-              <Route
-                path="/plans/:id"
-                element={
-                  <PlaceholderPage
-                    title="Plan Detail"
-                    phase="Phase 3"
-                    description="Full plan logistics, host profile, atomic capacity status, and strict separation between join requests, accepted participants, and paid bookings."
-                  />
-                }
-              />
+              <Route path="/discover" element={<DiscoverPage />} />
+              <Route path="/plans/new" element={<CreatePlanPage />} />
+              <Route path="/plans/:id" element={<PlanDetailPage />} />
               <Route
                 path="/dashboard"
                 element={
