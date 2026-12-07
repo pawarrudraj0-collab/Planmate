@@ -12,7 +12,7 @@ import {
 import type { Plan } from '../types/planmate';
 
 export function AdminPage() {
-  const { profile, isConfigured } = useAuth();
+  const { user, profile, loading: authLoading, isConfigured } = useAuth();
   const isAdmin = !isConfigured || profile?.role === 'admin';
 
   const [reports, setReports] = useState<AdminReportItem[]>([]);
@@ -32,29 +32,63 @@ export function AdminPage() {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
     if (isAdmin) {
       loadData();
     } else {
       setLoading(false);
     }
-  }, [isAdmin, loadData]);
+  }, [authLoading, isAdmin, loadData]);
+
+  if (authLoading) {
+    return (
+      <section className="mx-auto max-w-3xl px-4 py-20 text-center sm:px-6 lg:px-8">
+        <div className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-5 py-3 text-sm text-ink-muted">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <span>Verifying admin permissions…</span>
+        </div>
+      </section>
+    );
+  }
 
   if (!isAdmin) {
     return (
       <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="rounded-2xl border border-border bg-card p-10 text-center">
           <ShieldAlert className="mx-auto h-8 w-8 text-accent" strokeWidth={1.75} />
-          <h1 className="mt-3 font-serif text-3xl text-ink">Admin access required</h1>
+          <h1 className="mt-3 font-serif text-3xl text-ink">
+            Access Restricted — Admin role required
+          </h1>
           <p className="mt-2 text-sm text-ink-muted">
-            This moderation console is restricted to accounts with{' '}
-            <code className="font-mono text-ink">role = &apos;admin&apos;</code>.
+            {user?.email ? (
+              <>
+                Signed in as <strong className="text-ink">{user.email}</strong>. This moderation
+                console is restricted to accounts with{' '}
+                <code className="font-mono text-ink">role = &apos;admin&apos;</code>.
+              </>
+            ) : (
+              <>
+                This moderation console is restricted to accounts with{' '}
+                <code className="font-mono text-ink">role = &apos;admin&apos;</code>.
+              </>
+            )}
           </p>
-          <Link
-            to="/discover"
-            className="mt-6 inline-flex rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-ink"
-          >
-            Return to Discover
-          </Link>
+          <div className="mt-6 flex justify-center gap-3">
+            {!user && (
+              <Link
+                to="/auth"
+                className="inline-flex rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-ink"
+              >
+                Sign in
+              </Link>
+            )}
+            <Link
+              to="/discover"
+              className="inline-flex rounded-full border border-border bg-canvas px-6 py-2.5 text-sm font-semibold text-ink hover:bg-surface"
+            >
+              Return to Discover
+            </Link>
+          </div>
         </div>
       </section>
     );

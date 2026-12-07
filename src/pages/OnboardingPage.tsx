@@ -38,7 +38,7 @@ const CITY_AREAS: Record<string, string[]> = {
 
 export function OnboardingPage() {
   const navigate = useNavigate();
-  const { user, profile, isConfigured, updateProfile } = useAuth();
+  const { user, profile, loading: authLoading, isConfigured, updateProfile } = useAuth();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fullName, setFullName] = useState('');
@@ -49,6 +49,12 @@ export function OnboardingPage() {
   const [area, setArea] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isConfigured && !authLoading && !user) {
+      navigate('/auth', { replace: true });
+    }
+  }, [isConfigured, authLoading, user, navigate]);
 
   useEffect(() => {
     if (profile) {
@@ -62,6 +68,17 @@ export function OnboardingPage() {
       if (profile.area) setArea(profile.area);
     }
   }, [profile]);
+
+  if (authLoading || (isConfigured && !user)) {
+    return (
+      <section className="mx-auto max-w-3xl px-4 py-20 text-center sm:px-6 lg:px-8">
+        <div className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-5 py-3 text-sm text-ink-muted">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <span>{authLoading ? 'Loading your profile…' : 'Redirecting to sign in…'}</span>
+        </div>
+      </section>
+    );
+  }
 
   const toggleInterest = (cat: ApprovedCategory) => {
     setInterests((prev) =>

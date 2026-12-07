@@ -132,7 +132,7 @@ export function PlanDiscussion({
       });
 
     const channel = client
-      .channel(`plan-discussion-${planId}`)
+      .channel(`plan-discussion-${planId}-${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         {

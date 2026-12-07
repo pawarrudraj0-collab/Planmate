@@ -22,6 +22,8 @@ export interface ProfileUpdatePayload {
 interface AuthResult {
   error: string | null;
   needsOnboarding?: boolean;
+  requiresEmailConfirmation?: boolean;
+  email?: string;
 }
 
 interface AuthContextValue {
@@ -53,26 +55,76 @@ function computeIsOnboarded(profile: Profile | null): boolean {
   );
 }
 
+function formatAuthError(rawMessage: string): string {
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Invalid email or password. Double-check your credentials, confirm your email if you just signed up, or switch to Sign Up.';
+  }
+  if (lower.includes('user already registered') || lower.includes('already been registered')) {
+    return 'An account with this email already exists. Switch to the Sign In tab to log in.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Your email address is not confirmed yet. Check your inbox for the confirmation link.';
+  }
+  if (lower.includes('unsupported provider') || lower.includes('provider is not enabled')) {
+    return 'Google OAuth is not enabled yet. Enable Google in Supabase Authentication → Providers → Google and add your Supabase callback URL.';
+  }
+  return rawMessage;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
-  const fetchProfile = useCallback(async (userId: string): Promise<Profile | null> => {
+  const fetchOrCreateProfile = useCallback(async (authUser: User): Promise<Profile | null> => {
     if (!supabase) return null;
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', authUser.id)
+        .maybeSingle();
 
-    if (error) {
+      if (!error && data) {
+        const typed = data as Profile;
+        setProfile(typed);
+        return typed;
+      }
+
+      // Fallback: if handle_new_user() trigger hasn't created the profile row yet, upsert it cleanly
+      const metaName =
+        (authUser.user_metadata?.full_name as string | undefined) ||
+        (authUser.user_metadata?.name as string | undefined) ||
+        '';
+      const metaAvatar =
+        (authUser.user_metadata?.avatar_url as string | undefined) || null;
+
+      const { data: created, error: upsertError } = await supabase
+        .from('profiles')
+        .upsert(
+          {
+            id: authUser.id,
+            full_name: metaName.trim(),
+            username: null,
+            avatar_url: metaAvatar,
+          },
+          { onConflict: 'id' }
+        )
+        .select()
+        .maybeSingle();
+
+      if (!upsertError && created) {
+        const typedCreated = created as Profile;
+        setProfile(typedCreated);
+        return typedCreated;
+      }
+
+      return null;
+    } catch {
       return null;
     }
-    const typed = (data as Profile | null) ?? null;
-    setProfile(typed);
-    return typed;
   }, []);
 
   useEffect(() => {
@@ -82,40 +134,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
-
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!active) return;
-      const currentSession = data.session ?? null;
-      setSession(currentSession);
-      setUser(currentSession?.user ?? null);
-      if (currentSession?.user) {
-        await fetchProfile(currentSession.user.id);
-      }
+    const safetyTimer = window.setTimeout(() => {
       if (active) setLoading(false);
-    });
+    }, 5000);
+
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!active) return;
+        const currentSession = data.session ?? null;
+        setSession(currentSession);
+        setUser(currentSession?.user ?? null);
+        if (currentSession?.user) {
+          await fetchOrCreateProfile(currentSession.user);
+        }
+      } catch {
+        // Never block the app on session initialization error
+      } finally {
+        window.clearTimeout(safetyTimer);
+        if (active) setLoading(false);
+      }
+    })();
 
     const { data: listener } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
       if (!active) return;
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-      if (nextSession?.user) {
-        await fetchProfile(nextSession.user.id);
-      } else {
-        setProfile(null);
+      try {
+        setSession(nextSession);
+        setUser(nextSession?.user ?? null);
+        if (nextSession?.user) {
+          await fetchOrCreateProfile(nextSession.user);
+        } else {
+          setProfile(null);
+        }
+      } finally {
+        if (active) setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => {
       active = false;
+      window.clearTimeout(safetyTimer);
       listener.subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [fetchOrCreateProfile]);
 
   const refreshProfile = useCallback(async (): Promise<Profile | null> => {
     if (!user) return null;
-    return fetchProfile(user.id);
-  }, [fetchProfile, user]);
+    return fetchOrCreateProfile(user);
+  }, [fetchOrCreateProfile, user]);
 
   const signInWithEmail = async (email: string, password: string): Promise<AuthResult> => {
     if (!supabase) {
@@ -130,10 +196,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (error) {
-      return { error: error.message };
+      return { error: formatAuthError(error.message) };
     }
 
-    const loadedProfile = data.user ? await fetchProfile(data.user.id) : null;
+    const loadedProfile = data.user ? await fetchOrCreateProfile(data.user) : null;
     return {
       error: null,
       needsOnboarding: !computeIsOnboarded(loadedProfile),
@@ -151,8 +217,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
+    const cleanEmail = email.trim();
     const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
+      email: cleanEmail,
       password,
       options: {
         data: {
@@ -162,16 +229,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (error) {
-      return { error: error.message };
+      return { error: formatAuthError(error.message) };
     }
 
-    if (data.user) {
-      await fetchProfile(data.user.id);
+    // If email confirmation is enabled in Supabase, user is created with session === null
+    if (data.user && !data.session) {
+      return {
+        error: null,
+        requiresEmailConfirmation: true,
+        email: cleanEmail,
+        needsOnboarding: true,
+      };
     }
 
+    const loadedProfile = data.user ? await fetchOrCreateProfile(data.user) : null;
     return {
       error: null,
-      needsOnboarding: true,
+      requiresEmailConfirmation: false,
+      needsOnboarding: !computeIsOnboarded(loadedProfile),
     };
   };
 
@@ -190,7 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (error) {
-      return { error: error.message };
+      return { error: formatAuthError(error.message) };
     }
 
     return { error: null };

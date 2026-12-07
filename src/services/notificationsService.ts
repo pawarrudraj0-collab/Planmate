@@ -105,8 +105,9 @@ export function subscribeToNotifications(
   }
 
   const client = supabase;
+  const uniqueChannelName = `notifications-${userId}-${crypto.randomUUID()}`;
   const channel = client
-    .channel(`notifications-${userId}`)
+    .channel(uniqueChannelName)
     .on(
       'postgres_changes',
       {

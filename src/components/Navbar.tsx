@@ -14,8 +14,13 @@ const navLinks = [
 export function Navbar() {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, isConfigured, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const visibleNavLinks =
+    !isConfigured || profile?.role === 'admin'
+      ? [...navLinks, { to: '/admin', label: 'Admin' }]
+      : navLinks;
 
   const displayName =
     profile?.full_name?.trim() ||
@@ -50,7 +55,7 @@ export function Navbar() {
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
-            {navLinks.map((item) => (
+            {visibleNavLinks.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -173,7 +178,7 @@ export function Navbar() {
       {mobileOpen && (
         <div className="border-t border-border bg-canvas px-4 py-4 md:hidden">
           <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
-            {navLinks.map((item) => (
+            {visibleNavLinks.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

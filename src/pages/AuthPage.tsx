@@ -1,6 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Compass, Loader2, Mail, Lock, User } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Compass,
+  Loader2,
+  Lock,
+  Mail,
+  User,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 type AuthTab = 'signin' | 'signup';
@@ -12,6 +21,7 @@ export function AuthPage() {
 
   const {
     user,
+    session,
     loading: authLoading,
     isConfigured,
     isOnboarded,
@@ -25,6 +35,7 @@ export function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(() => {
     const queryErr = searchParams.get('error_description') || searchParams.get('error');
     if (queryErr) return queryErr;
@@ -34,18 +45,18 @@ export function AuthPage() {
     }
     return null;
   });
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [confirmationNotice, setConfirmationNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && user && session) {
       navigate(isOnboarded ? '/discover' : '/onboarding', { replace: true });
     }
-  }, [authLoading, user, isOnboarded, navigate]);
+  }, [authLoading, user, session, isOnboarded, navigate]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setInfoMessage(null);
+    setConfirmationNotice(null);
 
     if (!email.trim() || !password) {
       setError('Please enter both your email address and password.');
@@ -70,10 +81,12 @@ export function AuthPage() {
         const result = await signUpWithEmail(email, password, fullName);
         if (result.error) {
           setError(result.error);
-        } else {
-          setInfoMessage(
-            'Account created. If email confirmation is enabled in Supabase, check your inbox or continue to onboarding.'
+        } else if (result.requiresEmailConfirmation) {
+          setConfirmationNotice(
+            `Account created for ${result.email}! Check your inbox to confirm your email—or disable "Confirm email" in Supabase Auth settings for instant local testing.`
           );
+          setTab('signin');
+        } else {
           navigate('/onboarding', { replace: true });
         }
       }
@@ -84,9 +97,15 @@ export function AuthPage() {
 
   const handleGoogle = async () => {
     setError(null);
-    const result = await signInWithGoogle();
-    if (result.error) {
-      setError(result.error);
+    setConfirmationNotice(null);
+    setGoogleBusy(true);
+    try {
+      const result = await signInWithGoogle();
+      if (result.error) {
+        setError(result.error);
+      }
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
@@ -138,7 +157,6 @@ export function AuthPage() {
                 onClick={() => {
                   setTab('signin');
                   setError(null);
-                  setInfoMessage(null);
                 }}
                 className={`rounded-full py-2 text-sm font-semibold transition-colors ${
                   tab === 'signin'
@@ -155,7 +173,7 @@ export function AuthPage() {
                 onClick={() => {
                   setTab('signup');
                   setError(null);
-                  setInfoMessage(null);
+                  setConfirmationNotice(null);
                 }}
                 className={`rounded-full py-2 text-sm font-semibold transition-colors ${
                   tab === 'signup'
@@ -186,16 +204,20 @@ export function AuthPage() {
             {error && (
               <div
                 role="alert"
-                className="mt-5 flex items-start gap-2.5 rounded-xl border border-accent/40 bg-accent/10 p-3.5 text-xs text-ink"
+                className="mt-5 flex items-start gap-2.5 rounded-xl border border-accent/40 bg-accent/10 p-3.5 text-xs leading-relaxed text-ink"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
                 <span>{error}</span>
               </div>
             )}
 
-            {infoMessage && (
-              <div className="mt-5 rounded-xl border border-primary/30 bg-primary/10 p-3.5 text-xs text-ink">
-                {infoMessage}
+            {confirmationNotice && (
+              <div
+                role="status"
+                className="mt-5 flex items-start gap-2.5 rounded-xl border border-primary/40 bg-primary/10 p-3.5 text-xs leading-relaxed text-ink"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} />
+                <span>{confirmationNotice}</span>
               </div>
             )}
 
@@ -294,9 +316,11 @@ export function AuthPage() {
 
             <button
               type="button"
+              disabled={googleBusy}
               onClick={handleGoogle}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border bg-canvas px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border bg-canvas px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface disabled:opacity-60"
             >
+              {googleBusy && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Continue with Google</span>
             </button>
           </div>

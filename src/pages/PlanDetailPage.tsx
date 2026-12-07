@@ -81,7 +81,7 @@ export function PlanDetailPage() {
     const client = supabase;
 
     const channel = client
-      .channel(`plan-live-${id}`)
+      .channel(`plan-live-${id}-${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'plans', filter: `id=eq.${id}` },
