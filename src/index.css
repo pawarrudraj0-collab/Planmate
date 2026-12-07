@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+:root {
+  --pm-canvas: #F7F5F0;
+  --pm-surface: #EFECE6;
+  --pm-card: #FFFFFF;
+  --pm-border: #E2DDD3;
+  --pm-ink: #1C1B18;
+  --pm-ink-muted: #66625A;
+  --pm-primary: #153E35;
+  --pm-primary-ink: #FFFFFF;
+  --pm-accent: #C85A32;
+}
+
+[data-theme="dark"] {
+  --pm-canvas: #181614;
+  --pm-surface: #282420;
+  --pm-card: #221F1C;
+  --pm-border: #332F2A;
+  --pm-ink: #F2EFE9;
+  --pm-ink-muted: #A39D93;
+  --pm-primary: #8FC4B4;
+  --pm-primary-ink: #181614;
+  --pm-accent: #D9734E;
+}
+
+@theme {
+  --font-serif: "Instrument Serif", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: var(--pm-canvas);
+  --color-surface: var(--pm-surface);
+  --color-card: var(--pm-card);
+  --color-border: var(--pm-border);
+  --color-ink: var(--pm-ink);
+  --color-ink-muted: var(--pm-ink-muted);
+  --color-primary: var(--pm-primary);
+  --color-primary-ink: var(--pm-primary-ink);
+  --color-accent: var(--pm-accent);
+}
+
+@layer base {
+  html {
+    background-color: var(--pm-canvas);
+    color: var(--pm-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--pm-canvas);
+    color: var(--pm-ink);
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--pm-accent) 22%, transparent);
+    color: var(--pm-ink);
+  }
+}
