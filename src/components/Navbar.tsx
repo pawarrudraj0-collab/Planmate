@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Compass, LogOut, Menu, Moon, Plus, Sun, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { NotificationBell } from './NotificationBell';
 
 const navLinks = [
   { to: '/discover', label: 'Discover' },
@@ -68,6 +69,8 @@ export function Navbar() {
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
+          <NotificationBell />
+
           <button
             type="button"
             onClick={toggleTheme}
@@ -136,6 +139,8 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-2 md:hidden">
+          <NotificationBell />
+
           <button
             type="button"
             onClick={toggleTheme}

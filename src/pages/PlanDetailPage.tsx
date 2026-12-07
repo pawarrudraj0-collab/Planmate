@@ -11,20 +11,24 @@ import {
   ExternalLink,
   Loader2,
   MapPin,
-  MessageSquare,
   ShieldAlert,
   ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
+import { PaymentCheckoutModal } from '../components/PaymentCheckoutModal';
+import { PlanDiscussion } from '../components/PlanDiscussion';
 import { useAuth } from '../context/AuthContext';
+import { addPreviewNotification } from '../services/notificationsService';
 import {
   cancelOrLeavePlan,
+  confirmPreviewParticipantSeat,
   decideJoinRequest,
   fetchPlanById,
   requestToJoinPlan,
   type PlanDetailData,
 } from '../services/plansService';
+import type { ParticipantStatus } from '../types/planmate';
 
 function getInitials(name: string | null | undefined): string {
   const safe = name?.trim() || 'PM';
@@ -38,7 +42,7 @@ function getInitials(name: string | null | undefined): string {
 
 export function PlanDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, profile, isConfigured } = useAuth();
 
   const [detail, setDetail] = useState<PlanDetailData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -46,6 +50,9 @@ export function PlanDetailPage() {
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [previewGuestStatus, setPreviewGuestStatus] = useState<ParticipantStatus | null>(null);
+  const [previewAsHost, setPreviewAsHost] = useState(false);
 
   const loadDetail = useCallback(async () => {
     if (!id) return;
@@ -89,7 +96,9 @@ export function PlanDetailPage() {
   }
 
   const { plan, participants, currentUserParticipant } = detail;
-  const isHost = Boolean(user && user.id === plan.host_id);
+  const effectiveStatus = !isConfigured ? previewGuestStatus : currentUserParticipant?.status ?? null;
+  const isHost = Boolean((user && user.id === plan.host_id) || (!isConfigured && previewAsHost));
+  const isDiscussionUnlocked = isHost || effectiveStatus === 'confirmed';
   const isAtCapacity = plan.status === 'full' || plan.occupied_seats >= plan.capacity;
   const spotsLeft = Math.max(0, plan.capacity - plan.occupied_seats);
   const totalPrice = plan.base_price_inr + plan.platform_fee_inr;
@@ -408,7 +417,7 @@ export function PlanDetailPage() {
                 </span>
               </div>
 
-              {!user ? (
+              {!user && isConfigured ? (
                 <div className="mt-4 flex flex-col items-start justify-between gap-4 rounded-xl border border-border bg-surface/60 p-4 sm:flex-row sm:items-center">
                   <p className="text-sm text-ink-muted">
                     Sign in to request a seat or RSVP for this plan.
@@ -420,7 +429,7 @@ export function PlanDetailPage() {
                     Sign in to Join
                   </Link>
                 </div>
-              ) : currentUserParticipant?.status === 'requested' ? (
+              ) : effectiveStatus === 'requested' ? (
                 <div className="mt-4 space-y-3 rounded-xl border border-border bg-surface/65 p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold text-ink">
                     <Clock className="h-4 w-4 text-accent" strokeWidth={1.75} />
@@ -439,7 +448,7 @@ export function PlanDetailPage() {
                     {actionBusy === 'leave' ? 'Withdrawing…' : 'Withdraw request'}
                   </button>
                 </div>
-              ) : currentUserParticipant?.status === 'approved_pending_payment' ? (
+              ) : effectiveStatus === 'approved_pending_payment' ? (
                 <div className="mt-4 space-y-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold text-ink">
                     <CreditCard className="h-4 w-4 text-accent" strokeWidth={1.75} />
@@ -451,17 +460,13 @@ export function PlanDetailPage() {
                   </p>
                   <button
                     type="button"
-                    onClick={() =>
-                      setActionNotice(
-                        'Razorpay server-verified checkout will be connected in Phase 4.'
-                      )
-                    }
-                    className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-ink"
+                    onClick={() => setCheckoutOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90"
                   >
                     Pay ₹{totalPrice.toLocaleString('en-IN')} & Confirm Seat
                   </button>
                 </div>
-              ) : currentUserParticipant?.status === 'confirmed' ? (
+              ) : effectiveStatus === 'confirmed' ? (
                 <div className="mt-4 space-y-4">
                   <div className="flex items-center justify-between rounded-xl border border-primary/40 bg-primary/10 p-4">
                     <div className="flex items-center gap-2.5">
@@ -474,19 +479,8 @@ export function PlanDetailPage() {
                       </div>
                     </div>
                   </div>
-
-                  <div className="rounded-xl border border-border bg-surface/60 p-4">
-                    <p className="flex items-center gap-2 text-xs font-semibold text-ink">
-                      <MessageSquare className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                      Plan Discussion (Phase 4)
-                    </p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Confirmed-only host announcements and participant discussion will unlock here
-                      in Phase 4.
-                    </p>
-                  </div>
                 </div>
-              ) : currentUserParticipant?.status === 'declined' ? (
+              ) : effectiveStatus === 'declined' ? (
                 <div className="mt-4 rounded-xl border border-border bg-surface/65 p-4 text-xs text-ink-muted">
                   Your join request for this plan was declined by the host.
                 </div>
@@ -530,6 +524,39 @@ export function PlanDetailPage() {
                     {actionBusy === 'join' && <Loader2 className="h-4 w-4 animate-spin" />}
                     {plan.requires_approval ? 'Request to Join' : 'RSVP Now'}
                   </button>
+                </div>
+              )}
+
+              {!isConfigured && (
+                <div className="mt-5 border-t border-border pt-4">
+                  <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                    Local Preview State Controls
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {plan.is_paid && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewGuestStatus('approved_pending_payment')}
+                        className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink hover:border-ink/30"
+                      >
+                        Preview: Approved Pending Payment
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPreviewGuestStatus('confirmed')}
+                      className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink hover:border-ink/30"
+                    >
+                      Preview: Confirmed Seat
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewAsHost((prev) => !prev)}
+                      className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink hover:border-ink/30"
+                    >
+                      {previewAsHost ? 'Exit Host View' : 'Preview: Host View'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -675,6 +702,47 @@ export function PlanDetailPage() {
           )}
         </div>
       </div>
+
+      {/* Luma-Style Plan Discussion & Host Announcements */}
+      <PlanDiscussion
+        planId={plan.id}
+        hostId={plan.host_id}
+        hostName={plan.host.full_name || 'PlanMate Host'}
+        currentUserId={user?.id ?? (!isConfigured ? 'preview-user' : null)}
+        currentUserName={profile?.full_name || user?.email?.split('@')[0] || 'Preview Member'}
+        isUnlocked={isDiscussionUnlocked}
+        isHost={isHost}
+      />
+
+      <PaymentCheckoutModal
+        isOpen={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        planId={plan.id}
+        planTitle={plan.title}
+        basePriceInr={plan.base_price_inr}
+        platformFeeInr={plan.platform_fee_inr}
+        userEmail={user?.email}
+        userName={profile?.full_name}
+        onPaymentConfirmed={async () => {
+          await loadDetail();
+        }}
+        onSimulatePreviewPayment={async (outcome) => {
+          if (outcome === 'success') {
+            confirmPreviewParticipantSeat(
+              plan.id,
+              'preview-user',
+              profile?.full_name || 'Preview Member'
+            );
+            setPreviewGuestStatus('confirmed');
+            addPreviewNotification({
+              type: 'payment_confirmed',
+              title: 'Seat confirmed!',
+              body: `Simulated Razorpay Test payment verified for "${plan.title}".`,
+              link: `/plans/${plan.id}`,
+            });
+          }
+        }}
+      />
     </section>
   );
 }

@@ -816,3 +816,44 @@ export async function cancelOrLeavePlan(
 
   return { error: error?.message ?? null };
 }
+
+export function confirmPreviewParticipantSeat(
+  planId: string,
+  userId: string,
+  userName: string
+): void {
+  const plan = previewPlansStore.find((p) => p.id === planId);
+  const existingList = previewParticipantsStore[planId] ?? [];
+  const existing = existingList.find((p) => p.user_id === userId);
+
+  if (existing) {
+    existing.status = 'confirmed';
+  } else {
+    previewParticipantsStore[planId] = [
+      ...existingList,
+      {
+        id: `pp-sim-${Date.now()}`,
+        plan_id: planId,
+        user_id: userId,
+        role: 'guest',
+        status: 'confirmed',
+        waiver_accepted_at: null,
+        created_at: new Date().toISOString(),
+        profile: {
+          id: userId,
+          full_name: userName,
+          username: 'preview_member',
+          avatar_url: null,
+          city: 'Mumbai',
+          area: 'Powai',
+          hosted_count: 1,
+          attended_count: 3,
+        },
+      },
+    ];
+    if (plan) {
+      plan.occupied_seats = Math.min(plan.capacity, plan.occupied_seats + 1);
+      plan.confirmed_count = Math.min(plan.capacity, plan.confirmed_count + 1);
+    }
+  }
+}

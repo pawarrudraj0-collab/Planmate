@@ -1,0 +1,159 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
+  if (req.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const razorpayKeyId = Deno.env.get('RAZORPAY_KEY_ID');
+  const razorpayKeySecret = Deno.env.get('RAZORPAY_KEY_SECRET');
+
+  if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey || !razorpayKeyId || !razorpayKeySecret) {
+    return jsonResponse({ error: 'Server payment configuration is incomplete.' }, 500);
+  }
+
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader) {
+    return jsonResponse({ error: 'Missing Authorization header' }, 401);
+  }
+
+  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+    global: { headers: { Authorization: authHeader } },
+  });
+
+  const {
+    data: { user },
+    error: authError,
+  } = await userClient.auth.getUser();
+
+  if (authError || !user) {
+    return jsonResponse({ error: 'Unauthorized caller' }, 401);
+  }
+
+  let planId: string | undefined;
+  try {
+    const payload = (await req.json()) as { plan_id?: string };
+    planId = payload.plan_id;
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON request body' }, 400);
+  }
+
+  if (!planId) {
+    return jsonResponse({ error: 'plan_id is required' }, 400);
+  }
+
+  const adminClient = createClient(supabaseUrl, supabaseServiceKey);
+
+  const { data: participant, error: partErr } = await adminClient
+    .from('plan_participants')
+    .select('id, status')
+    .eq('plan_id', planId)
+    .eq('user_id', user.id)
+    .eq('role', 'guest')
+    .maybeSingle();
+
+  if (partErr || !participant) {
+    return jsonResponse({ error: 'Participant record not found for this plan' }, 404);
+  }
+
+  if (participant.status !== 'approved_pending_payment') {
+    return jsonResponse(
+      { error: `Participant status must be approved_pending_payment (found: ${participant.status})` },
+      409
+    );
+  }
+
+  const { data: plan, error: planErr } = await adminClient
+    .from('plans')
+    .select('id, title, status, is_paid, base_price_inr, platform_fee_inr')
+    .eq('id', planId)
+    .maybeSingle();
+
+  if (planErr || !plan) {
+    return jsonResponse({ error: 'Plan not found' }, 404);
+  }
+
+  if (plan.status !== 'open' && plan.status !== 'full') {
+    return jsonResponse({ error: `Plan is not payable in status: ${plan.status}` }, 409);
+  }
+
+  if (!plan.is_paid || plan.base_price_inr <= 0) {
+    return jsonResponse({ error: 'This plan does not require payment' }, 400);
+  }
+
+  const baseAmountInr = Number(plan.base_price_inr);
+  const platformFeeInr = Number(plan.platform_fee_inr);
+  const totalAmountInr = baseAmountInr + platformFeeInr;
+  const amountPaise = totalAmountInr * 100;
+  const idempotencyKey = crypto.randomUUID();
+
+  const basicAuth = btoa(`${razorpayKeyId}:${razorpayKeySecret}`);
+  const rzpResponse = await fetch('https://api.razorpay.com/v1/orders', {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basicAuth}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      amount: amountPaise,
+      currency: 'INR',
+      receipt: `pm_${plan.id.slice(0, 8)}_${participant.id.slice(0, 8)}`,
+      notes: {
+        plan_id: plan.id,
+        participant_id: participant.id,
+        user_id: user.id,
+        idempotency_key: idempotencyKey,
+      },
+    }),
+  });
+
+  if (!rzpResponse.ok) {
+    const errText = await rzpResponse.text();
+    return jsonResponse({ error: 'Failed to create Razorpay order', details: errText }, 502);
+  }
+
+  const rzpOrder = (await rzpResponse.json()) as { id: string; amount: number; currency: string };
+
+  const { error: insertErr } = await adminClient.from('payments').insert({
+    plan_id: plan.id,
+    user_id: user.id,
+    participant_id: participant.id,
+    razorpay_order_id: rzpOrder.id,
+    base_amount_inr: baseAmountInr,
+    platform_fee_inr: platformFeeInr,
+    total_amount_inr: totalAmountInr,
+    status: 'created',
+    idempotency_key: idempotencyKey,
+  });
+
+  if (insertErr) {
+    return jsonResponse({ error: 'Failed to record payment order', details: insertErr.message }, 500);
+  }
+
+  return jsonResponse({
+    order_id: rzpOrder.id,
+    amount_paise: rzpOrder.amount,
+    currency: rzpOrder.currency,
+    key_id: razorpayKeyId,
+  });
+});
