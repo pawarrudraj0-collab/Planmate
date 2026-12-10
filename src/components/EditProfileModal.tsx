@@ -108,7 +108,9 @@ export function EditProfileModal({
     }
 
     if (!isConfigured) {
-      setSavedNotice('Local Preview Mode: form validated! Connect Supabase to persist profile edits.');
+      setSavedNotice(
+        'Local Preview Mode: form validated! Connect Supabase to persist profile edits.'
+      );
       return;
     }
 
@@ -149,20 +151,26 @@ export function EditProfileModal({
     }
   };
 
+  const inputClassName =
+    'w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-profile-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-xl">
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[8px_8px_0px_#111111]">
+        <div className="flex items-start justify-between gap-4 border-b-2 border-[#111111] pb-4">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
+            <span className="inline-block rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]">
               Profile Settings
-            </p>
-            <h2 id="edit-profile-modal-title" className="mt-1 font-serif text-3xl text-ink">
+            </span>
+            <h2
+              id="edit-profile-modal-title"
+              className="mt-2 text-2xl font-extrabold tracking-tight text-[#111111]"
+            >
               Edit your PlanMate profile
             </h2>
           </div>
@@ -171,16 +179,16 @@ export function EditProfileModal({
             type="button"
             onClick={onClose}
             aria-label="Close edit profile modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-ink"
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={2.5} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="ep-name" className="block text-xs font-semibold text-ink">
+              <label htmlFor="ep-name" className="block text-xs font-bold text-[#111111]">
                 Full name
               </label>
               <input
@@ -188,16 +196,16 @@ export function EditProfileModal({
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5`}
               />
             </div>
 
             <div>
-              <label htmlFor="ep-username" className="block text-xs font-semibold text-ink">
+              <label htmlFor="ep-username" className="block text-xs font-bold text-[#111111]">
                 Username
               </label>
               <div className="relative mt-1.5">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-ink-muted">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-[#3F3B37]">
                   @
                 </span>
                 <input
@@ -205,17 +213,19 @@ export function EditProfileModal({
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-canvas py-2 pl-7 pr-3 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                  className={`${inputClassName} pl-7 font-mono`}
                 />
               </div>
               {usernameError && (
-                <p className="mt-1 text-[11px] text-accent">{usernameError}</p>
+                <p className="mt-1 font-mono text-[11px] font-bold text-[#D9452B]">
+                  {usernameError}
+                </p>
               )}
             </div>
           </div>
 
           <div>
-            <label htmlFor="ep-bio" className="block text-xs font-semibold text-ink">
+            <label htmlFor="ep-bio" className="block text-xs font-bold text-[#111111]">
               Bio
             </label>
             <textarea
@@ -223,13 +233,13 @@ export function EditProfileModal({
               rows={2}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+              className={`${inputClassName} mt-1.5`}
             />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="ep-dob" className="block text-xs font-semibold text-ink">
+              <label htmlFor="ep-dob" className="block text-xs font-bold text-[#111111]">
                 Date of birth
               </label>
               <input
@@ -237,12 +247,12 @@ export function EditProfileModal({
                 type="date"
                 value={dateOfBirth}
                 onChange={(e) => setDateOfBirth(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5 font-mono`}
               />
             </div>
 
             <div>
-              <label htmlFor="ep-occupation" className="block text-xs font-semibold text-ink">
+              <label htmlFor="ep-occupation" className="block text-xs font-bold text-[#111111]">
                 College or Occupation
               </label>
               <input
@@ -251,7 +261,7 @@ export function EditProfileModal({
                 value={occupation}
                 onChange={(e) => setOccupation(e.target.value)}
                 placeholder="e.g. Product Designer · Mumbai"
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5`}
               />
             </div>
           </div>
@@ -259,14 +269,14 @@ export function EditProfileModal({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <div className="flex items-center justify-between">
-                <label htmlFor="ep-city" className="block text-xs font-semibold text-ink">
+                <label htmlFor="ep-city" className="block text-xs font-bold text-[#111111]">
                   City
                 </label>
                 <button
                   type="button"
                   disabled={locating}
                   onClick={handleDetectLocation}
-                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary hover:underline"
+                  className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#D9452B] hover:underline"
                 >
                   <LocateFixed className="h-3 w-3" />
                   {locating ? 'Detecting…' : 'Detect GPS'}
@@ -277,12 +287,12 @@ export function EditProfileModal({
                 type="text"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5`}
               />
             </div>
 
             <div>
-              <label htmlFor="ep-area" className="block text-xs font-semibold text-ink">
+              <label htmlFor="ep-area" className="block text-xs font-bold text-[#111111]">
                 Area / Locality
               </label>
               <input
@@ -290,15 +300,15 @@ export function EditProfileModal({
                 type="text"
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5`}
               />
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="ep-instagram" className="block text-xs font-semibold text-ink">
-                Instagram handle <span className="font-normal text-ink-muted">(optional)</span>
+              <label htmlFor="ep-instagram" className="block text-xs font-bold text-[#111111]">
+                Instagram handle <span className="font-medium text-[#3F3B37]">(optional)</span>
               </label>
               <input
                 id="ep-instagram"
@@ -306,13 +316,13 @@ export function EditProfileModal({
                 value={instagram}
                 onChange={(e) => setInstagram(e.target.value)}
                 placeholder="username"
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5 font-mono`}
               />
             </div>
 
             <div>
-              <label htmlFor="ep-linkedin" className="block text-xs font-semibold text-ink">
-                LinkedIn URL <span className="font-normal text-ink-muted">(optional)</span>
+              <label htmlFor="ep-linkedin" className="block text-xs font-bold text-[#111111]">
+                LinkedIn URL <span className="font-medium text-[#3F3B37]">(optional)</span>
               </label>
               <input
                 id="ep-linkedin"
@@ -320,14 +330,14 @@ export function EditProfileModal({
                 value={linkedin}
                 onChange={(e) => setLinkedin(e.target.value)}
                 placeholder="https://linkedin.com/in/..."
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 font-mono text-xs text-ink focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5 font-mono text-xs`}
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="ep-languages" className="block text-xs font-semibold text-ink">
-              Languages <span className="font-normal text-ink-muted">(comma-separated)</span>
+            <label htmlFor="ep-languages" className="block text-xs font-bold text-[#111111]">
+              Languages <span className="font-medium text-[#3F3B37]">(comma-separated)</span>
             </label>
             <input
               id="ep-languages"
@@ -335,12 +345,12 @@ export function EditProfileModal({
               value={languagesInput}
               onChange={(e) => setLanguagesInput(e.target.value)}
               placeholder="English, Hindi, Marathi"
-              className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+              className={`${inputClassName} mt-1.5`}
             />
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-ink">Interests</span>
+            <span className="block text-xs font-bold text-[#111111]">Interests</span>
             <div className="mt-2 flex flex-wrap gap-2">
               {APPROVED_CATEGORY_LIST.map((cat) => {
                 const active = interests.includes(cat);
@@ -349,10 +359,10 @@ export function EditProfileModal({
                     key={cat}
                     type="button"
                     onClick={() => toggleInterest(cat)}
-                    className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`rounded-[5px] border-2 border-[#111111] px-3 py-1.5 text-xs font-bold transition-all ${
                       active
-                        ? 'border-primary bg-primary text-primary-ink'
-                        : 'border-border bg-canvas text-ink hover:bg-surface'
+                        ? 'bg-[#153E35] text-[#FAF7EE] shadow-[2px_2px_0px_#111111]'
+                        : 'bg-[#FAF7EE] text-[#111111] hover:bg-[#FFE58F]'
                     }`}
                   >
                     {cat}
@@ -365,32 +375,32 @@ export function EditProfileModal({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-accent/40 bg-accent/10 p-3 text-xs text-ink"
+              className="flex items-start gap-2 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-3 text-xs font-bold text-[#111111]"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
               <span>{error}</span>
             </div>
           )}
 
           {savedNotice && (
-            <div className="flex items-start gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-xs text-ink">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <div className="flex items-start gap-2 rounded-[6px] border-2 border-[#111111] bg-[#153E35] p-3 text-xs font-bold text-[#FAF7EE]">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE58F]" strokeWidth={2.25} />
               <span>{savedNotice}</span>
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+          <div className="flex items-center justify-end gap-2.5 border-t-2 border-[#111111] pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full border border-border bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-surface"
+              className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#153E35] px-5 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-60"
             >
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Save Changes

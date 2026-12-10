@@ -109,9 +109,10 @@ export function CreatePlanPage() {
     const timer = window.setTimeout(async () => {
       setSearchingPlaces(true);
       try {
-        const queryWithCity = city.trim() && !q.toLowerCase().includes(city.toLowerCase())
-          ? `${q}, ${city.trim()}`
-          : q;
+        const queryWithCity =
+          city.trim() && !q.toLowerCase().includes(city.toLowerCase())
+            ? `${q}, ${city.trim()}`
+            : q;
         const results = await searchPlacesNominatim(queryWithCity, controller.signal);
         setPlaceSuggestions(results);
       } catch {
@@ -242,28 +243,51 @@ export function CreatePlanPage() {
   };
 
   const effectiveApproval = isPaid ? false : requiresApproval;
+  const inputClassName =
+    'w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 transition-all focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none';
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 md:py-14 lg:px-8">
-      <div className="border-b border-border pb-6">
-        <p className="font-mono text-xs uppercase tracking-wider text-accent">
-          Host a Plan · Structured Setup
-        </p>
-        <h1 className="mt-2 font-serif text-4xl tracking-tight text-ink sm:text-5xl">
-          Create a real-world plan
+    <section className="mx-auto max-w-[1240px] px-4 py-10 sm:px-8 md:py-14">
+      <div className="border-b-2 border-[#111111] pb-6">
+        <span className="inline-block rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#111111] shadow-[3px_3px_0px_#111111]">
+          HOST A PLAN · STRUCTURED SETUP
+        </span>
+        <h1 className="mt-4 text-[clamp(2rem,4.5vw,3.25rem)] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#111111]">
+          Create a real-world plan.
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
+        <p className="mt-2 max-w-2xl text-sm font-medium leading-relaxed text-[#3F3B37] sm:text-base">
           Set clear expectations, exact capacity limits, venue map pin, and transparent INR
           pricing before anyone joins.
         </p>
+
+        {/* Dayzi-Inspired Section-Step Jump Pills */}
+        <div className="mt-5 flex flex-wrap gap-2.5">
+          {[
+            { href: '#step-basics', label: '01 Basics' },
+            { href: '#step-schedule', label: '02 Schedule & Maps Pin' },
+            { href: '#step-rules', label: '03 Capacity, Age & INR' },
+          ].map((pill, idx) => (
+            <a
+              key={pill.href}
+              href={pill.href}
+              className={`rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 font-mono text-xs font-bold shadow-[3px_3px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 ${
+                idx === 0
+                  ? 'bg-[#FFE58F] text-[#111111]'
+                  : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
+              }`}
+            >
+              {pill.label}
+            </a>
+          ))}
+        </div>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="mt-6 flex items-start gap-2.5 rounded-xl border border-accent/40 bg-accent/10 p-4 text-sm text-ink"
+          className="mt-6 flex items-start gap-2.5 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-4 text-sm font-bold text-[#111111] shadow-[4px_4px_0px_#111111]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
           <span>{error}</span>
         </div>
       )}
@@ -272,12 +296,17 @@ export function CreatePlanPage() {
         {/* Left Form Sections */}
         <div className="space-y-6 lg:col-span-7">
           {/* Section 1: Core Details */}
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="font-serif text-2xl text-ink">1. Activity & Category</h2>
+          <div
+            id="step-basics"
+            className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[4px_4px_0px_#111111]"
+          >
+            <h2 className="text-xl font-extrabold tracking-tight text-[#111111] sm:text-2xl">
+              01. Activity &amp; Category
+            </h2>
 
             <div className="mt-4 space-y-4">
               <div>
-                <label htmlFor="plan-title" className="block text-xs font-semibold text-ink">
+                <label htmlFor="plan-title" className="block text-xs font-bold text-[#111111]">
                   Plan title
                 </label>
                 <input
@@ -286,22 +315,22 @@ export function CreatePlanPage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Carter Road Dawn 8K Pace Run & Filter Coffee"
-                  className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                  className={`${inputClassName} mt-1.5`}
                 />
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-ink">Approved category</span>
+                <span className="block text-xs font-bold text-[#111111]">Approved category</span>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {APPROVED_CATEGORY_LIST.map((cat) => (
                     <button
                       key={cat}
                       type="button"
                       onClick={() => handleCategoryChange(cat)}
-                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                      className={`rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold transition-all ${
                         category === cat
-                          ? 'border-primary bg-primary text-primary-ink'
-                          : 'border-border bg-canvas text-ink hover:bg-surface'
+                          ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
+                          : 'bg-[#FAF7EE] text-[#111111] hover:bg-[#FFE58F]'
                       }`}
                     >
                       {cat}
@@ -311,8 +340,8 @@ export function CreatePlanPage() {
               </div>
 
               <div>
-                <label htmlFor="plan-description" className="block text-xs font-semibold text-ink">
-                  Description & what to bring
+                <label htmlFor="plan-description" className="block text-xs font-bold text-[#111111]">
+                  Description &amp; what to bring
                 </label>
                 <textarea
                   id="plan-description"
@@ -320,13 +349,13 @@ export function CreatePlanPage() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Share pace, skill level, meeting point cues, and anything participants should bring."
-                  className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                  className={`${inputClassName} mt-1.5`}
                 />
               </div>
 
               <div>
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <ImageIcon className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} />
+                <span className="flex items-center gap-1.5 text-xs font-bold text-[#111111]">
+                  <ImageIcon className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
                   Cover artwork
                 </span>
                 <div className="mt-2 grid grid-cols-5 gap-2">
@@ -336,10 +365,10 @@ export function CreatePlanPage() {
                       type="button"
                       onClick={() => setCoverImageUrl(preset.url)}
                       title={preset.label}
-                      className={`relative aspect-[4/3] overflow-hidden rounded-lg border transition-all ${
+                      className={`relative aspect-[4/3] overflow-hidden rounded-[6px] border-2 border-[#111111] transition-all ${
                         coverImageUrl === preset.url
-                          ? 'border-primary ring-2 ring-primary/40'
-                          : 'border-border opacity-80 hover:opacity-100'
+                          ? 'shadow-[3px_3px_0px_#111111] ring-2 ring-[#D9452B]'
+                          : 'opacity-75 hover:opacity-100'
                       }`}
                     >
                       <img
@@ -356,19 +385,24 @@ export function CreatePlanPage() {
                   onChange={(e) => setCoverImageUrl(e.target.value)}
                   placeholder="Or paste a custom cover image URL"
                   aria-label="Custom cover image URL"
-                  className="mt-2.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2 font-mono text-xs text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                  className={`${inputClassName} mt-2.5 font-mono text-xs`}
                 />
               </div>
             </div>
           </div>
 
           {/* Section 2: Schedule & Location */}
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="font-serif text-2xl text-ink">2. Schedule & Venue Pin</h2>
+          <div
+            id="step-schedule"
+            className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[4px_4px_0px_#111111]"
+          >
+            <h2 className="text-xl font-extrabold tracking-tight text-[#111111] sm:text-2xl">
+              02. Schedule &amp; Venue Pin
+            </h2>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <div>
-                <label htmlFor="plan-date" className="block text-xs font-semibold text-ink">
+                <label htmlFor="plan-date" className="block text-xs font-bold text-[#111111]">
                   Date
                 </label>
                 <input
@@ -376,11 +410,11 @@ export function CreatePlanPage() {
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3 py-2 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                  className={`${inputClassName} mt-1.5 font-mono`}
                 />
               </div>
               <div>
-                <label htmlFor="plan-start" className="block text-xs font-semibold text-ink">
+                <label htmlFor="plan-start" className="block text-xs font-bold text-[#111111]">
                   Start time
                 </label>
                 <input
@@ -388,11 +422,11 @@ export function CreatePlanPage() {
                   type="time"
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3 py-2 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                  className={`${inputClassName} mt-1.5 font-mono`}
                 />
               </div>
               <div>
-                <label htmlFor="plan-end" className="block text-xs font-semibold text-ink">
+                <label htmlFor="plan-end" className="block text-xs font-bold text-[#111111]">
                   End time
                 </label>
                 <input
@@ -400,20 +434,20 @@ export function CreatePlanPage() {
                   type="time"
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3 py-2 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                  className={`${inputClassName} mt-1.5 font-mono`}
                 />
               </div>
             </div>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div className="relative sm:col-span-2">
-                <label htmlFor="plan-venue" className="block text-xs font-semibold text-ink">
+                <label htmlFor="plan-venue" className="block text-xs font-bold text-[#111111]">
                   Venue / Meeting point search
                 </label>
                 <div className="relative mt-1.5">
                   <Search
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                    strokeWidth={1.75}
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F3B37]"
+                    strokeWidth={2.25}
                   />
                   <input
                     id="plan-venue"
@@ -421,10 +455,10 @@ export function CreatePlanPage() {
                     value={locationName}
                     onChange={(e) => setLocationName(e.target.value)}
                     placeholder="Type a venue or street (e.g. Blue Tokai Powai, Carter Road Bandra)"
-                    className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-10 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                    className={`${inputClassName} pl-10 pr-10`}
                   />
                   {searchingPlaces && (
-                    <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />
+                    <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#D9452B]" />
                   )}
                 </div>
 
@@ -432,19 +466,19 @@ export function CreatePlanPage() {
                   <ul
                     role="listbox"
                     aria-label="Venue suggestions"
-                    className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-md"
+                    className="mt-2 divide-y-2 divide-[#111111] overflow-hidden rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[4px_4px_0px_#111111]"
                   >
                     {placeSuggestions.map((item) => (
                       <li key={item.placeId}>
                         <button
                           type="button"
                           onClick={() => handleSelectPlace(item)}
-                          className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-surface"
+                          className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-[#FFE58F]"
                         >
-                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D9452B]" />
                           <div className="min-w-0">
-                            <p className="font-semibold text-ink">{item.placeName}</p>
-                            <p className="truncate text-[11px] text-ink-muted">{item.displayName}</p>
+                            <p className="font-bold text-[#111111]">{item.placeName}</p>
+                            <p className="truncate text-[11px] text-[#3F3B37]">{item.displayName}</p>
                           </div>
                         </button>
                       </li>
@@ -454,7 +488,7 @@ export function CreatePlanPage() {
               </div>
 
               <div>
-                <label htmlFor="plan-city" className="block text-xs font-semibold text-ink">
+                <label htmlFor="plan-city" className="block text-xs font-bold text-[#111111]">
                   City
                 </label>
                 <input
@@ -463,12 +497,12 @@ export function CreatePlanPage() {
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Mumbai"
-                  className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+                  className={`${inputClassName} mt-1.5`}
                 />
               </div>
 
               <div>
-                <label htmlFor="plan-area" className="block text-xs font-semibold text-ink">
+                <label htmlFor="plan-area" className="block text-xs font-bold text-[#111111]">
                   Area / Locality
                 </label>
                 <input
@@ -477,7 +511,7 @@ export function CreatePlanPage() {
                   value={area}
                   onChange={(e) => setArea(e.target.value)}
                   placeholder="Bandra, Powai, Vasai-Virar..."
-                  className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+                  className={`${inputClassName} mt-1.5`}
                 />
               </div>
             </div>
@@ -488,10 +522,10 @@ export function CreatePlanPage() {
                   key={item}
                   type="button"
                   onClick={() => setArea(item)}
-                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  className={`rounded-[5px] border-2 border-[#111111] px-2.5 py-1 text-[11px] font-bold transition-all ${
                     area === item
-                      ? 'border-accent bg-accent/15 text-ink'
-                      : 'border-border bg-canvas text-ink-muted hover:text-ink'
+                      ? 'bg-[#FFE58F] text-[#111111] shadow-[2px_2px_0px_#111111]'
+                      : 'bg-[#FAF7EE] text-[#3F3B37] hover:bg-[#FFFFFF] hover:text-[#111111]'
                   }`}
                 >
                   {item}
@@ -500,8 +534,11 @@ export function CreatePlanPage() {
             </div>
 
             <div className="mt-4">
-              <label htmlFor="plan-map" className="block text-xs font-semibold text-ink">
-                Google Maps pin link <span className="font-normal text-ink-muted">(auto-filled on place pick, or paste custom URL)</span>
+              <label htmlFor="plan-map" className="block text-xs font-bold text-[#111111]">
+                Google Maps pin link{' '}
+                <span className="font-medium text-[#3F3B37]">
+                  (auto-filled on place pick, or paste custom URL)
+                </span>
               </label>
               <input
                 id="plan-map"
@@ -509,21 +546,23 @@ export function CreatePlanPage() {
                 value={mapUrl}
                 onChange={(e) => setMapUrl(e.target.value)}
                 placeholder="https://www.google.com/maps/search/?api=1&query=..."
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5 font-mono text-xs`}
               />
             </div>
 
             {venueLat != null && venueLng != null && (
-              <div className="mt-4 overflow-hidden rounded-xl border border-border bg-surface">
-                <div className="flex items-center justify-between border-b border-border px-3.5 py-2 font-mono text-[11px] text-ink-muted">
-                  <span>Pinned Coordinates: {venueLat.toFixed(4)}, {venueLng.toFixed(4)}</span>
+              <div className="mt-4 overflow-hidden rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] shadow-[4px_4px_0px_#111111]">
+                <div className="flex items-center justify-between border-b-2 border-[#111111] bg-[#FFE58F] px-3.5 py-2 font-mono text-[11px] font-bold text-[#111111]">
+                  <span>
+                    Pinned Coordinates: {venueLat.toFixed(4)}, {venueLng.toFixed(4)}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
                       setVenueLat(null);
                       setVenueLng(null);
                     }}
-                    className="text-accent hover:underline"
+                    className="text-[#D9452B] underline"
                   >
                     Clear pin
                   </button>
@@ -538,17 +577,22 @@ export function CreatePlanPage() {
             )}
           </div>
 
-          {/* Section 3: Capacity, Age Criteria & Rules */}
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="font-serif text-2xl text-ink">3. Capacity, Age Criteria & Rules</h2>
+          {/* Section 3: Capacity, Age Criteria, Rules & Pricing */}
+          <div
+            id="step-rules"
+            className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[4px_4px_0px_#111111]"
+          >
+            <h2 className="text-xl font-extrabold tracking-tight text-[#111111] sm:text-2xl">
+              03. Capacity, Age Criteria &amp; INR Pricing
+            </h2>
 
-            <div className="mt-4 space-y-5">
+            <div className="mt-5 space-y-5">
               <div>
                 <div className="flex items-center justify-between">
-                  <label htmlFor="plan-capacity" className="text-xs font-semibold text-ink">
+                  <label htmlFor="plan-capacity" className="text-xs font-bold text-[#111111]">
                     Max guest capacity (2–100)
                   </label>
-                  <span className="font-mono text-sm font-semibold text-primary">
+                  <span className="rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-xs font-extrabold text-[#111111]">
                     {capacity} seats
                   </span>
                 </div>
@@ -559,14 +603,14 @@ export function CreatePlanPage() {
                   max={100}
                   value={capacity}
                   onChange={(e) => setCapacity(Number(e.target.value))}
-                  className="mt-2 w-full accent-[var(--pm-primary)]"
+                  className="mt-2.5 w-full accent-[#153E35]"
                 />
               </div>
 
               {/* Age Restriction Presets */}
               <div>
-                <span className="block text-xs font-semibold text-ink">
-                  Age restriction <span className="font-normal text-ink-muted">(optional)</span>
+                <span className="block text-xs font-bold text-[#111111]">
+                  Age restriction <span className="font-medium text-[#3F3B37]">(optional)</span>
                 </span>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {(
@@ -582,10 +626,10 @@ export function CreatePlanPage() {
                       key={preset.id}
                       type="button"
                       onClick={() => setAgePreset(preset.id)}
-                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                      className={`rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold transition-all ${
                         agePreset === preset.id
-                          ? 'border-primary bg-primary text-primary-ink'
-                          : 'border-border bg-canvas text-ink hover:bg-surface'
+                          ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
+                          : 'bg-[#FAF7EE] text-[#111111] hover:bg-[#FFE58F]'
                       }`}
                     >
                       {preset.label}
@@ -594,9 +638,12 @@ export function CreatePlanPage() {
                 </div>
 
                 {agePreset === 'custom' && (
-                  <div className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-border bg-canvas p-3.5">
+                  <div className="mt-3 grid grid-cols-2 gap-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3.5">
                     <div>
-                      <label htmlFor="plan-min-age" className="block text-[11px] font-semibold text-ink">
+                      <label
+                        htmlFor="plan-min-age"
+                        className="block text-[11px] font-bold text-[#111111]"
+                      >
                         Min age (13–99)
                       </label>
                       <input
@@ -606,11 +653,14 @@ export function CreatePlanPage() {
                         max={99}
                         value={customMinAge}
                         onChange={(e) => setCustomMinAge(Number(e.target.value))}
-                        className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                        className={`${inputClassName} mt-1 bg-[#FFFFFF] font-mono`}
                       />
                     </div>
                     <div>
-                      <label htmlFor="plan-max-age" className="block text-[11px] font-semibold text-ink">
+                      <label
+                        htmlFor="plan-max-age"
+                        className="block text-[11px] font-bold text-[#111111]"
+                      >
                         Max age (up to 99)
                       </label>
                       <input
@@ -620,21 +670,100 @@ export function CreatePlanPage() {
                         max={99}
                         value={customMaxAge}
                         onChange={(e) => setCustomMaxAge(Number(e.target.value))}
-                        className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                        className={`${inputClassName} mt-1 bg-[#FFFFFF] font-mono`}
                       />
                     </div>
                   </div>
                 )}
               </div>
 
+              {/* Pricing Mode */}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleTogglePaid(false)}
+                  className={`rounded-[6px] border-2 border-[#111111] p-3.5 text-left transition-all ${
+                    !isPaid
+                      ? 'bg-[#FFE58F] text-[#111111] shadow-[4px_4px_0px_#111111]'
+                      : 'bg-[#FAF7EE] text-[#3F3B37] hover:bg-[#FFFFFF]'
+                  }`}
+                >
+                  <p className="text-sm font-extrabold text-[#111111]">Free Plan</p>
+                  <p className="mt-0.5 text-xs font-medium text-[#3F3B37]">
+                    ₹0 ticket, ₹0 convenience fee
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleTogglePaid(true)}
+                  className={`rounded-[6px] border-2 border-[#111111] p-3.5 text-left transition-all ${
+                    isPaid
+                      ? 'bg-[#FFE58F] text-[#111111] shadow-[4px_4px_0px_#111111]'
+                      : 'bg-[#FAF7EE] text-[#3F3B37] hover:bg-[#FFFFFF]'
+                  }`}
+                >
+                  <p className="text-sm font-extrabold text-[#111111]">Paid Ticket (INR)</p>
+                  <p className="mt-0.5 text-xs font-medium text-[#3F3B37]">
+                    Instant checkout · Convenience Fee (10%, min ₹15)
+                  </p>
+                </button>
+              </div>
+
+              {isPaid && (
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="plan-price" className="block text-xs font-bold text-[#111111]">
+                      Host ticket price (INR)
+                    </label>
+                    <div className="relative mt-1.5">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-[#111111]">
+                        ₹
+                      </span>
+                      <input
+                        id="plan-price"
+                        type="number"
+                        min={50}
+                        step={10}
+                        value={basePriceInr}
+                        onChange={(e) => setBasePriceInr(Math.max(0, Number(e.target.value)))}
+                        className={`${inputClassName} pl-8 font-mono`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 font-mono text-xs shadow-[3px_3px_0px_#111111]">
+                    <div className="flex justify-between text-[#3F3B37]">
+                      <span>Host Ticket Price</span>
+                      <span className="font-bold text-[#111111]">
+                        ₹{basePriceInr.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex justify-between text-[#3F3B37]">
+                      <span>Convenience Fee (incl. all taxes)</span>
+                      <span className="font-bold text-[#111111]">
+                        ₹{platformFeeInr.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex justify-between border-t-2 border-[#111111] pt-2.5 text-sm font-extrabold text-[#111111]">
+                      <span>Total Participant Price</span>
+                      <span>₹{totalPriceInr.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Host Approval Toggle with #FFE58F Paid Notice */}
               <label
-                className={`flex items-start justify-between gap-4 rounded-xl border border-border bg-canvas p-4 ${
-                  isPaid ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
+                className={`flex items-start justify-between gap-4 rounded-[6px] border-2 border-[#111111] p-4 ${
+                  isPaid
+                    ? 'cursor-not-allowed bg-[#FFE58F] shadow-[3px_3px_0px_#111111]'
+                    : 'cursor-pointer bg-[#FAF7EE]'
                 }`}
               >
                 <div>
-                  <p className="text-sm font-semibold text-ink">Require host approval</p>
-                  <p className="mt-0.5 text-xs text-ink-muted">
+                  <p className="text-sm font-extrabold text-[#111111]">Require host approval</p>
+                  <p className="mt-0.5 text-xs font-medium text-[#3F3B37]">
                     {isPaid
                       ? 'Paid events use instant booking upon payment — no host approval required.'
                       : 'Recommended for free plans. Guests submit a join request before receiving a confirmed seat.'}
@@ -645,17 +774,17 @@ export function CreatePlanPage() {
                   disabled={isPaid}
                   checked={effectiveApproval}
                   onChange={(e) => setRequiresApproval(e.target.checked)}
-                  className="mt-1 h-4 w-4 accent-[var(--pm-primary)] disabled:cursor-not-allowed"
+                  className="mt-1 h-4 w-4 accent-[#153E35] disabled:cursor-not-allowed"
                 />
               </label>
 
-              <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-border bg-canvas p-4">
+              <label className="flex cursor-pointer items-start justify-between gap-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4">
                 <div>
-                  <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
-                    <ShieldAlert className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                  <p className="flex items-center gap-1.5 text-sm font-extrabold text-[#111111]">
+                    <ShieldAlert className="h-4 w-4 text-[#D9452B]" strokeWidth={2.25} />
                     Require outdoor / high-risk acknowledgement waiver
                   </p>
-                  <p className="mt-0.5 text-xs text-ink-muted">
+                  <p className="mt-0.5 text-xs font-medium text-[#3F3B37]">
                     {category === 'Outdoor Activities'
                       ? 'Auto-suggested for Outdoor Activities. Guests must acknowledge physical/terrain risks before joining.'
                       : 'Guests must accept a safety acknowledgement checkbox before requesting to join.'}
@@ -665,84 +794,10 @@ export function CreatePlanPage() {
                   type="checkbox"
                   checked={requiresRiskWaiver}
                   onChange={(e) => setRequiresRiskWaiver(e.target.checked)}
-                  className="mt-1 h-4 w-4 accent-[var(--pm-primary)]"
+                  className="mt-1 h-4 w-4 accent-[#153E35]"
                 />
               </label>
             </div>
-          </div>
-
-          {/* Section 4: Pricing */}
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="font-serif text-2xl text-ink">4. Pricing & Transparent Fees</h2>
-
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => handleTogglePaid(false)}
-                className={`rounded-xl border p-3.5 text-left transition-colors ${
-                  !isPaid
-                    ? 'border-primary bg-primary/10 text-ink'
-                    : 'border-border bg-canvas text-ink-muted hover:text-ink'
-                }`}
-              >
-                <p className="text-sm font-semibold text-ink">Free Plan</p>
-                <p className="mt-0.5 text-xs text-ink-muted">₹0 ticket, ₹0 convenience fee</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleTogglePaid(true)}
-                className={`rounded-xl border p-3.5 text-left transition-colors ${
-                  isPaid
-                    ? 'border-primary bg-primary/10 text-ink'
-                    : 'border-border bg-canvas text-ink-muted hover:text-ink'
-                }`}
-              >
-                <p className="text-sm font-semibold text-ink">Paid Ticket (INR)</p>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Instant checkout · Convenience Fee (10%, min ₹15)
-                </p>
-              </button>
-            </div>
-
-            {isPaid && (
-              <div className="mt-4 space-y-4">
-                <div>
-                  <label htmlFor="plan-price" className="block text-xs font-semibold text-ink">
-                    Host ticket price (INR)
-                  </label>
-                  <div className="relative mt-1.5">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm text-ink-muted">
-                      ₹
-                    </span>
-                    <input
-                      id="plan-price"
-                      type="number"
-                      min={50}
-                      step={10}
-                      value={basePriceInr}
-                      onChange={(e) => setBasePriceInr(Math.max(0, Number(e.target.value)))}
-                      className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-8 pr-3.5 font-mono text-sm text-ink focus:border-primary focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-border bg-surface/65 p-4 font-mono text-xs">
-                  <div className="flex justify-between text-ink-muted">
-                    <span>Host Ticket Price</span>
-                    <span>₹{basePriceInr.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="mt-1.5 flex justify-between text-ink-muted">
-                    <span>Convenience Fee (incl. all taxes)</span>
-                    <span>₹{platformFeeInr.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="mt-2.5 flex justify-between border-t border-border pt-2.5 text-sm font-semibold text-ink">
-                    <span>Total Participant Price</span>
-                    <span>₹{totalPriceInr.toLocaleString('en-IN')}</span>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Actions */}
@@ -751,7 +806,7 @@ export function CreatePlanPage() {
               type="button"
               disabled={submitting !== null}
               onClick={() => handleSubmit('draft')}
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-surface disabled:opacity-60"
+              className="brutal-btn inline-flex items-center gap-2 rounded-[6px] bg-[#FFFFFF] px-5 py-2.5 text-sm font-bold text-[#111111] disabled:opacity-60"
             >
               {submitting === 'draft' && <Loader2 className="h-4 w-4 animate-spin" />}
               Save as Draft
@@ -761,26 +816,26 @@ export function CreatePlanPage() {
               type="button"
               disabled={submitting !== null}
               onClick={() => handleSubmit('open')}
-              className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="brutal-btn inline-flex items-center gap-2 rounded-[6px] bg-[#D9452B] px-6 py-2.5 text-sm font-bold text-[#FFFFFF] disabled:opacity-60"
             >
               {submitting === 'open' ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Check className="h-4 w-4" strokeWidth={2} />
+                <Check className="h-4 w-4" strokeWidth={2.5} />
               )}
               Publish Plan
             </button>
           </div>
         </div>
 
-        {/* Right Live Preview Card */}
+        {/* Right Sticky Live Brutalist Ticket Preview Card */}
         <aside className="lg:sticky lg:top-24 lg:col-span-5">
-          <div className="overflow-hidden rounded-2xl border border-border bg-card">
-            <div className="border-b border-border bg-surface/60 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-ink-muted">
-              Live Ticket & Summary Preview
+          <div className="overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[6px_6px_0px_#111111]">
+            <div className="border-b-2 border-[#111111] bg-[#FFE58F] px-5 py-3 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#111111]">
+              LIVE TICKET &amp; SUMMARY PREVIEW
             </div>
 
-            <div className="aspect-[16/10] bg-surface">
+            <div className="aspect-[16/10] border-b-2 border-[#111111] bg-[#FAF7EE]">
               <img
                 src={sanitizeHttpUrl(coverImageUrl) ?? COVER_IMAGE_PRESETS[0].url}
                 alt="Plan cover preview"
@@ -791,61 +846,67 @@ export function CreatePlanPage() {
             <div className="p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink">
+                  <span className="rounded-[4px] border border-[#111111] bg-[#111111] px-2.5 py-1 font-mono text-[10px] font-bold uppercase text-[#FAF7EE]">
                     {category}
                   </span>
                   {ageLabel && (
-                    <span className="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-accent">
+                    <span className="rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-2 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
                       {ageLabel}
                     </span>
                   )}
                 </div>
-                <span className="inline-flex items-center gap-1 font-mono text-xs text-primary">
-                  <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#153E35]">
+                  <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2.25} />
                   {effectiveApproval ? 'Host approval' : 'Instant booking'}
                 </span>
               </div>
 
-              <h3 className="mt-3 font-serif text-3xl leading-tight text-ink">
+              <h3 className="mt-3 text-2xl font-extrabold leading-tight tracking-[-0.025em] text-[#111111]">
                 {title.trim() || 'Your plan title appears here'}
               </h3>
 
-              <div className="mt-4 space-y-2 text-xs text-ink-muted">
-                <p className="flex items-center gap-2 font-mono">
-                  <Calendar className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
+              <div className="mt-4 space-y-2 text-xs font-semibold text-[#3F3B37]">
+                <p className="flex items-center gap-2 font-mono font-bold text-[#111111]">
+                  <Calendar className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
                   {date || 'Date'} · {startTime || '--:--'}
                   {endTime ? ` – ${endTime}` : ''}
                 </p>
                 <p className="flex items-center gap-2">
-                  <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
                   <span>
                     {locationName.trim() || 'Venue name'} · {area.trim() || 'Area'},{' '}
                     {city.trim() || 'City'}
                   </span>
                 </p>
-                <p className="flex items-center gap-2 font-mono">
-                  <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <p className="flex items-center gap-2 font-mono font-bold text-[#111111]">
+                  <Users className="h-3.5 w-3.5 text-[#153E35]" strokeWidth={2.25} />
                   00 / {String(capacity).padStart(2, '0')} SPOTS
                 </p>
               </div>
 
-              <div className="mt-5 rounded-xl border border-border bg-surface/65 p-4">
+              <div className="mt-5 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4">
                 {!isPaid ? (
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-ink-muted">Participant Ticket</span>
-                    <span className="font-mono text-sm font-semibold text-primary">Free</span>
+                    <span className="font-bold text-[#3F3B37]">Participant Ticket</span>
+                    <span className="rounded-[4px] border border-[#111111] bg-[#153E35] px-2.5 py-0.5 font-mono text-xs font-bold text-[#FAF7EE]">
+                      FREE
+                    </span>
                   </div>
                 ) : (
                   <div className="space-y-1.5 font-mono text-xs">
-                    <div className="flex justify-between text-ink-muted">
+                    <div className="flex justify-between text-[#3F3B37]">
                       <span>Host ticket</span>
-                      <span>₹{basePriceInr.toLocaleString('en-IN')}</span>
+                      <span className="font-bold text-[#111111]">
+                        ₹{basePriceInr.toLocaleString('en-IN')}
+                      </span>
                     </div>
-                    <div className="flex justify-between text-ink-muted">
+                    <div className="flex justify-between text-[#3F3B37]">
                       <span>Convenience Fee (incl. all taxes)</span>
-                      <span>₹{platformFeeInr.toLocaleString('en-IN')}</span>
+                      <span className="font-bold text-[#111111]">
+                        ₹{platformFeeInr.toLocaleString('en-IN')}
+                      </span>
                     </div>
-                    <div className="flex justify-between border-t border-border pt-1.5 font-semibold text-ink">
+                    <div className="flex justify-between border-t-2 border-[#111111] pt-1.5 font-extrabold text-[#111111]">
                       <span>Total per seat</span>
                       <span>₹{totalPriceInr.toLocaleString('en-IN')}</span>
                     </div>

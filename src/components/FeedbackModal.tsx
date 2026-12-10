@@ -98,39 +98,42 @@ export function FeedbackModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="feedback-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-lg">
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
+      <div className="w-full max-w-lg rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[8px_8px_0px_#111111]">
+        <div className="flex items-start justify-between gap-4 border-b-2 border-[#111111] pb-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
-              <Award className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]">
+              <Award className="h-3.5 w-3.5 text-[#153E35]" strokeWidth={2.25} />
               Post-Activity Feedback
             </span>
-            <h2 id="feedback-modal-title" className="mt-1 font-serif text-2xl text-ink">
+            <h2
+              id="feedback-modal-title"
+              className="mt-2 text-2xl font-extrabold tracking-tight text-[#111111]"
+            >
               Recognize your group
             </h2>
-            <p className="mt-0.5 text-xs text-ink-muted">{planTitle}</p>
+            <p className="mt-0.5 text-xs font-medium text-[#3F3B37]">{planTitle}</p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Close feedback modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-ink"
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={2.5} />
           </button>
         </div>
 
         {eligibleRecipients.length === 0 ? (
-          <p className="py-6 text-sm text-ink-muted">
+          <p className="py-6 text-sm font-medium text-[#3F3B37]">
             No other confirmed attendees were found for this plan.
           </p>
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-5">
             <div>
-              <label htmlFor="fb-recipient" className="block text-xs font-semibold text-ink">
+              <label htmlFor="fb-recipient" className="block text-xs font-bold text-[#111111]">
                 Who would you like to recognize?
               </label>
               <select
@@ -141,7 +144,7 @@ export function FeedbackModal({
                   setError(null);
                   setSuccess(null);
                 }}
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+                className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
               >
                 {eligibleRecipients.map((p) => {
                   const reviewed = alreadyReviewedIds.includes(p.user_id);
@@ -156,7 +159,7 @@ export function FeedbackModal({
             </div>
 
             <div>
-              <span className="block text-xs font-semibold text-ink">Recognition tags</span>
+              <span className="block text-xs font-bold text-[#111111]">Recognition tags</span>
               <div className="mt-2 flex flex-wrap gap-2">
                 {RECOGNITION_TAGS.map((tag) => {
                   const active = selectedTags.includes(tag);
@@ -166,10 +169,10 @@ export function FeedbackModal({
                       type="button"
                       onClick={() => toggleTag(tag)}
                       aria-pressed={active}
-                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                      className={`rounded-[5px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold transition-all ${
                         active
-                          ? 'border-primary bg-primary text-primary-ink'
-                          : 'border-border bg-canvas text-ink hover:bg-surface'
+                          ? 'bg-[#153E35] text-[#FAF7EE] shadow-[2px_2px_0px_#111111]'
+                          : 'bg-[#FAF7EE] text-[#111111] hover:bg-[#FFE58F]'
                       }`}
                     >
                       {tag}
@@ -180,8 +183,8 @@ export function FeedbackModal({
             </div>
 
             <div>
-              <label htmlFor="fb-note" className="block text-xs font-semibold text-ink">
-                Short note <span className="font-normal text-ink-muted">(optional)</span>
+              <label htmlFor="fb-note" className="block text-xs font-bold text-[#111111]">
+                Short note <span className="font-medium text-[#3F3B37]">(optional)</span>
               </label>
               <textarea
                 id="fb-note"
@@ -189,39 +192,39 @@ export function FeedbackModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Share a brief appreciation note..."
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
               />
             </div>
 
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-accent/40 bg-accent/10 p-3 text-xs text-ink"
+                className="flex items-start gap-2 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-3 text-xs font-bold text-[#111111]"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
                 <span>{error}</span>
               </div>
             )}
 
             {success && (
-              <div className="flex items-start gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-xs text-ink">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <div className="flex items-start gap-2 rounded-[6px] border-2 border-[#111111] bg-[#153E35] p-3 text-xs font-bold text-[#FAF7EE]">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE58F]" strokeWidth={2.25} />
                 <span>{success}</span>
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+            <div className="flex items-center justify-end gap-2.5 border-t-2 border-[#111111] pt-4">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-full border border-border bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-surface"
+                className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
               >
                 Close
               </button>
               <button
                 type="submit"
                 disabled={submitting || alreadyReviewedIds.includes(selectedUserId)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#153E35] px-5 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-50"
               >
                 {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Submit Feedback

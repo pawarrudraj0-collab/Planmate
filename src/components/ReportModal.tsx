@@ -80,19 +80,22 @@ export function ReportModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="report-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
     >
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-lg">
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
+      <div className="w-full max-w-md rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[8px_8px_0px_#111111]">
+        <div className="flex items-start justify-between gap-4 border-b-2 border-[#111111] pb-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
-              <Flag className="h-3.5 w-3.5" strokeWidth={1.75} />
-              Safety & Moderation
+            <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]">
+              <Flag className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+              Safety &amp; Moderation
             </span>
-            <h2 id="report-modal-title" className="mt-1 font-serif text-2xl text-ink">
+            <h2
+              id="report-modal-title"
+              className="mt-2 text-2xl font-extrabold tracking-tight text-[#111111]"
+            >
               Report {targetPlanTitle ? 'Plan' : 'Member'}
             </h2>
-            <p className="mt-0.5 text-xs text-ink-muted">
+            <p className="mt-0.5 text-xs font-medium text-[#3F3B37]">
               {targetPlanTitle || targetUserName || 'PlanMate Safety Queue'}
             </p>
           </div>
@@ -101,22 +104,22 @@ export function ReportModal({
             type="button"
             onClick={onClose}
             aria-label="Close report modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-ink"
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={2.5} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label htmlFor="report-reason" className="block text-xs font-semibold text-ink">
+            <label htmlFor="report-reason" className="block text-xs font-bold text-[#111111]">
               Reason
             </label>
             <select
               id="report-reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+              className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
             >
               {REPORT_REASONS.map((item) => (
                 <option key={item} value={item}>
@@ -127,8 +130,8 @@ export function ReportModal({
           </div>
 
           <div>
-            <label htmlFor="report-details" className="block text-xs font-semibold text-ink">
-              Details <span className="font-normal text-ink-muted">(optional)</span>
+            <label htmlFor="report-details" className="block text-xs font-bold text-[#111111]">
+              Details <span className="font-medium text-[#3F3B37]">(optional)</span>
             </label>
             <textarea
               id="report-details"
@@ -136,20 +139,20 @@ export function ReportModal({
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               placeholder="Provide context for our moderation team..."
-              className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+              className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
             />
           </div>
 
           {targetUserId && (
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-canvas p-3 text-xs text-ink-muted">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3 text-xs font-medium text-[#3F3B37]">
               <input
                 type="checkbox"
                 checked={alsoBlock}
                 onChange={(e) => setAlsoBlock(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[var(--pm-accent)]"
+                className="mt-0.5 h-4 w-4 accent-[#D9452B]"
               />
               <span>
-                Also block <strong className="text-ink">{targetUserName || 'this user'}</strong>{' '}
+                Also block <strong className="text-[#111111]">{targetUserName || 'this user'}</strong>{' '}
                 (hides their plans and messages from your view).
               </span>
             </label>
@@ -158,32 +161,32 @@ export function ReportModal({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-accent/40 bg-accent/10 p-3 text-xs text-ink"
+              className="flex items-start gap-2 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-3 text-xs font-bold text-[#111111]"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
               <span>{error}</span>
             </div>
           )}
 
           {submitted && (
-            <div className="flex items-start gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-xs text-ink">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <div className="flex items-start gap-2 rounded-[6px] border-2 border-[#111111] bg-[#153E35] p-3 text-xs font-bold text-[#FAF7EE]">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE58F]" strokeWidth={2.25} />
               <span>Report submitted to the PlanMate moderation queue.</span>
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+          <div className="flex items-center justify-end gap-2.5 border-t-2 border-[#111111] pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full border border-border bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-surface"
+              className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || submitted}
-              className="inline-flex items-center gap-1.5 rounded-full bg-accent px-5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#D9452B] px-5 py-2 text-xs font-bold text-[#FFFFFF] disabled:opacity-50"
             >
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Submit Report
