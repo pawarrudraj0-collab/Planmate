@@ -15,6 +15,7 @@ import {
   MapPin,
   ShieldAlert,
   ShieldCheck,
+  Ticket,
   Users,
   X,
 } from 'lucide-react';
@@ -22,7 +23,10 @@ import { FeedbackModal } from '../components/FeedbackModal';
 import { PaymentCheckoutModal } from '../components/PaymentCheckoutModal';
 import { PlanDiscussion } from '../components/PlanDiscussion';
 import { ReportModal } from '../components/ReportModal';
+import { TicketModal } from '../components/TicketModal';
+import { UserProfileModal } from '../components/UserProfileModal';
 import { useAuth } from '../context/AuthContext';
+import { buildGoogleMapsEmbedUrl } from '../lib/geocoding';
 import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { completePlan } from '../services/feedbackService';
@@ -32,7 +36,9 @@ import {
   confirmPreviewParticipantSeat,
   decideJoinRequest,
   fetchPlanById,
+  formatAgeCriteriaLabel,
   requestToJoinPlan,
+  type HostProfileSummary,
   type PlanDetailData,
 } from '../services/plansService';
 import type { ParticipantStatus } from '../types/planmate';
@@ -60,6 +66,8 @@ export function PlanDetailPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [selectedProfile, setSelectedProfile] = useState<HostProfileSummary | null>(null);
   const [previewGuestStatus, setPreviewGuestStatus] = useState<ParticipantStatus | null>(null);
   const [previewAsHost, setPreviewAsHost] = useState(false);
 
@@ -282,10 +290,19 @@ export function PlanDetailPage() {
           </div>
 
           {/* Host Profile Card */}
-          <div className="rounded-2xl border border-border bg-card p-5">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
-              Hosted by
-            </p>
+          <button
+            type="button"
+            onClick={() => setSelectedProfile(plan.host)}
+            className="w-full rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-ink/30"
+          >
+            <div className="flex items-center justify-between">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                Hosted by
+              </p>
+              <span className="font-mono text-[11px] font-semibold text-primary">
+                View profile
+              </span>
+            </div>
             <div className="mt-3 flex items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface font-mono text-sm font-semibold text-ink">
                 {getInitials(plan.host.full_name)}
@@ -299,7 +316,7 @@ export function PlanDetailPage() {
                 </p>
               </div>
             </div>
-          </div>
+          </button>
 
           {/* Confirmed Attendees */}
           <div className="rounded-2xl border border-border bg-card p-5">
@@ -315,7 +332,12 @@ export function PlanDetailPage() {
 
             <div className="mt-4 space-y-2.5">
               {confirmedParticipants.map((participant) => (
-                <div key={participant.id} className="flex items-center justify-between gap-3">
+                <button
+                  key={participant.id}
+                  type="button"
+                  onClick={() => setSelectedProfile(participant.profile)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-surface/70"
+                >
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface font-mono text-xs font-semibold text-ink">
                       {getInitials(participant.profile.full_name)}
@@ -327,7 +349,7 @@ export function PlanDetailPage() {
                   <span className="font-mono text-[11px] uppercase text-ink-muted">
                     {participant.role}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           </div>
@@ -356,6 +378,11 @@ export function PlanDetailPage() {
                   Sample Preview
                 </span>
               )}
+              {formatAgeCriteriaLabel(plan.min_age, plan.max_age) && (
+                <span className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 font-mono text-xs font-semibold text-accent">
+                  {formatAgeCriteriaLabel(plan.min_age, plan.max_age)}
+                </span>
+              )}
             </div>
 
             {!isHost && (
@@ -375,42 +402,55 @@ export function PlanDetailPage() {
           </h1>
 
           {/* Date/Time & Location Block */}
-          <div className="grid gap-4 rounded-2xl border border-border bg-card p-5 sm:grid-cols-2">
-            <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-accent">
-                <Calendar className="h-4 w-4" strokeWidth={1.75} />
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-ink">{formattedDate}</p>
-                <p className="mt-0.5 font-mono text-xs text-ink-muted">
-                  {formattedStartTime}
-                  {formattedEndTime ? ` – ${formattedEndTime}` : ''}
-                </p>
+          <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-accent">
+                  <Calendar className="h-4 w-4" strokeWidth={1.75} />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-ink">{formattedDate}</p>
+                  <p className="mt-0.5 font-mono text-xs text-ink-muted">
+                    {formattedStartTime}
+                    {formattedEndTime ? ` – ${formattedEndTime}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-primary">
+                  <MapPin className="h-4 w-4" strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink">{plan.location_name}</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    {[plan.area, plan.city].filter(Boolean).join(', ')}
+                  </p>
+                  {sanitizeHttpUrl(plan.map_url) && (
+                    <a
+                      href={sanitizeHttpUrl(plan.map_url)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary hover:underline"
+                    >
+                      Open in Maps
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-primary">
-                <MapPin className="h-4 w-4" strokeWidth={1.75} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-ink">{plan.location_name}</p>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  {[plan.area, plan.city].filter(Boolean).join(', ')}
-                </p>
-                {sanitizeHttpUrl(plan.map_url) && (
-                  <a
-                    href={sanitizeHttpUrl(plan.map_url)!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary hover:underline"
-                  >
-                    Open in Maps
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
+            {plan.venue_lat != null && plan.venue_lng != null && (
+              <div className="overflow-hidden rounded-xl border border-border bg-surface">
+                <iframe
+                  title={`${plan.location_name} map`}
+                  src={buildGoogleMapsEmbedUrl(plan.venue_lat, plan.venue_lng)}
+                  loading="lazy"
+                  className="h-48 w-full border-0"
+                />
               </div>
-            </div>
+            )}
           </div>
 
           {/* Description */}
@@ -447,7 +487,7 @@ export function PlanDetailPage() {
                   <span>₹{plan.base_price_inr.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between text-ink-muted">
-                  <span>PlanMate Platform Fee</span>
+                  <span>Convenience Fee (incl. all taxes)</span>
                   <span>₹{plan.platform_fee_inr.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between border-t border-border pt-2 text-sm font-semibold text-ink">
@@ -482,7 +522,11 @@ export function PlanDetailPage() {
                 <h2 className="font-serif text-2xl text-ink">Participation</h2>
                 <span className="inline-flex items-center gap-1 font-mono text-xs text-primary">
                   <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {plan.requires_approval ? 'Host approval required' : 'Open RSVP'}
+                  {plan.is_paid
+                    ? 'Instant booking on payment'
+                    : plan.requires_approval
+                      ? 'Host approval required'
+                      : 'Open RSVP'}
                 </span>
               </div>
 
@@ -537,7 +581,7 @@ export function PlanDetailPage() {
                 </div>
               ) : effectiveStatus === 'confirmed' ? (
                 <div className="mt-4 space-y-4">
-                  <div className="flex items-center justify-between rounded-xl border border-primary/40 bg-primary/10 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4">
                     <div className="flex items-center gap-2.5">
                       <CheckCircle2 className="h-5 w-5 text-primary" strokeWidth={1.75} />
                       <div>
@@ -552,16 +596,27 @@ export function PlanDetailPage() {
                       </div>
                     </div>
 
-                    {plan.status === 'completed' && (
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setFeedbackOpen(true)}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-ink"
+                        onClick={() => setTicketOpen(true)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-card px-4 py-2 text-xs font-semibold text-primary hover:bg-surface"
                       >
-                        <Award className="h-3.5 w-3.5" />
-                        Leave Feedback
+                        <Ticket className="h-3.5 w-3.5" />
+                        View Ticket
                       </button>
-                    )}
+
+                      {plan.status === 'completed' && (
+                        <button
+                          type="button"
+                          onClick={() => setFeedbackOpen(true)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-ink"
+                        >
+                          <Award className="h-3.5 w-3.5" />
+                          Leave Feedback
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ) : effectiveStatus === 'declined' ? (
@@ -658,6 +713,14 @@ export function PlanDetailPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTicketOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-card px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-surface"
+                  >
+                    <Ticket className="h-3.5 w-3.5" />
+                    View Ticket
+                  </button>
                   {plan.status === 'draft' && (
                     <button
                       type="button"
@@ -869,6 +932,22 @@ export function PlanDetailPage() {
         targetUserName={plan.host.full_name}
         targetPlanId={plan.id}
         targetPlanTitle={plan.title}
+      />
+
+      <UserProfileModal
+        profile={selectedProfile}
+        onClose={() => setSelectedProfile(null)}
+      />
+
+      <TicketModal
+        isOpen={ticketOpen}
+        onClose={() => setTicketOpen(false)}
+        plan={plan}
+        attendeeName={profile?.full_name || user?.email?.split('@')[0] || 'Preview Member'}
+        attendeeUsername={profile?.username}
+        ticketCode={
+          currentUserParticipant?.ticket_code || `PM-${plan.id.slice(0, 6).toUpperCase()}`
+        }
       />
     </section>
   );

@@ -4,11 +4,14 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Briefcase,
+  Calendar,
   Check,
   Cpu,
   Dumbbell,
   Film,
   Loader2,
+  LocateFixed,
   MapPin,
   Mountain,
   Palette,
@@ -16,6 +19,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { APPROVED_CATEGORIES } from '../data/samplePlans';
+import { reverseGeocodeCoordinates, validateUsername } from '../lib/geocoding';
 import type { ApprovedCategory } from '../types/planmate';
 
 const CATEGORY_ICONS: Record<ApprovedCategory, LucideIcon> = {
@@ -43,10 +47,17 @@ export function OnboardingPage() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
+  const [usernameTouched, setUsernameTouched] = useState(false);
   const [bio, setBio] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [occupationOrCollege, setOccupationOrCollege] = useState('');
   const [interests, setInterests] = useState<ApprovedCategory[]>([]);
   const [city, setCity] = useState('Mumbai');
   const [area, setArea] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,11 +72,15 @@ export function OnboardingPage() {
       if (profile.full_name) setFullName(profile.full_name);
       if (profile.username) setUsername(profile.username);
       if (profile.bio) setBio(profile.bio);
+      if (profile.date_of_birth) setDateOfBirth(profile.date_of_birth);
+      if (profile.occupation_or_college) setOccupationOrCollege(profile.occupation_or_college);
       if (Array.isArray(profile.interests) && profile.interests.length > 0) {
         setInterests(profile.interests);
       }
       if (profile.city) setCity(profile.city);
       if (profile.area) setArea(profile.area);
+      if (profile.latitude != null) setLatitude(profile.latitude);
+      if (profile.longitude != null) setLongitude(profile.longitude);
     }
   }, [profile]);
 
@@ -80,9 +95,54 @@ export function OnboardingPage() {
     );
   }
 
+  const usernameError = usernameTouched || username.length > 0 ? validateUsername(username) : null;
+
   const toggleInterest = (cat: ApprovedCategory) => {
     setInterests((prev) =>
       prev.includes(cat) ? prev.filter((item) => item !== cat) : [...prev, cat]
+    );
+  };
+
+  const handleDetectLocation = () => {
+    setError(null);
+    setLocationNote(null);
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationNote('Geolocation is not supported by your browser. Enter your city and area manually.');
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const lat = position.coords.latitude;
+        const lon = position.coords.longitude;
+        setLatitude(lat);
+        setLongitude(lon);
+        try {
+          const geo = await reverseGeocodeCoordinates(lat, lon);
+          if (geo.city) setCity(geo.city);
+          if (geo.area) setArea(geo.area);
+          setLocationNote(
+            geo.city || geo.area
+              ? `Detected location: ${[geo.area, geo.city].filter(Boolean).join(', ')}`
+              : 'Coordinates captured. Please confirm your city and area below.'
+          );
+        } catch {
+          setLocationNote('Coordinates captured, but reverse lookup failed. Please enter your city and area manually.');
+        } finally {
+          setLocating(false);
+        }
+      },
+      (geoErr) => {
+        setLocating(false);
+        setLocationNote(
+          geoErr.code === geoErr.PERMISSION_DENIED
+            ? 'Location permission was denied. You can select or enter your city and area manually below.'
+            : 'Unable to detect your location automatically. Please select or enter it manually.'
+        );
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
     );
   };
 
@@ -93,8 +153,10 @@ export function OnboardingPage() {
         setError('Please enter your display name.');
         return;
       }
-      if (!username.trim() || username.trim().length < 3) {
-        setError('Please choose a username (at least 3 characters).');
+      setUsernameTouched(true);
+      const uErr = validateUsername(username);
+      if (uErr) {
+        setError(uErr);
         return;
       }
       setStep(2);
@@ -133,6 +195,10 @@ export function OnboardingPage() {
         interests,
         city,
         area,
+        date_of_birth: dateOfBirth || null,
+        occupation_or_college: occupationOrCollege || null,
+        latitude,
+        longitude,
       });
 
       if (result.error) {
@@ -226,16 +292,71 @@ export function OnboardingPage() {
                   id="ob-username"
                   type="text"
                   value={username}
-                  onChange={(e) =>
-                    setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
-                  }
+                  onChange={(e) => {
+                    setUsernameTouched(true);
+                    setUsername(e.target.value);
+                  }}
+                  onBlur={() => setUsernameTouched(true)}
                   placeholder="rohan_d"
-                  className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-8 pr-3.5 font-mono text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                  aria-invalid={Boolean(usernameError)}
+                  className={`w-full rounded-xl border bg-canvas py-2.5 pl-8 pr-3.5 font-mono text-sm text-ink placeholder:text-ink-muted/60 focus:outline-none ${
+                    usernameError
+                      ? 'border-accent focus:border-accent'
+                      : 'border-border focus:border-primary'
+                  }`}
                 />
               </div>
-              <p className="mt-1 text-[11px] text-ink-muted">
-                Lowercase letters, numbers, and underscores only.
-              </p>
+              {usernameError ? (
+                <p role="alert" className="mt-1.5 text-xs text-accent">
+                  {usernameError}
+                </p>
+              ) : (
+                <p className="mt-1 text-[11px] text-ink-muted">
+                  3–24 characters using letters, numbers, and underscores only (no spaces or special
+                  characters).
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ob-dob" className="block text-xs font-semibold text-ink">
+                  Date of birth <span className="font-normal text-ink-muted">(optional, for 18+/21+ plans)</span>
+                </label>
+                <div className="relative mt-1.5">
+                  <Calendar
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    id="ob-dob"
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={(e) => setDateOfBirth(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-3.5 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="ob-occupation" className="block text-xs font-semibold text-ink">
+                  College or Occupation <span className="font-normal text-ink-muted">(optional)</span>
+                </label>
+                <div className="relative mt-1.5">
+                  <Briefcase
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    id="ob-occupation"
+                    type="text"
+                    value={occupationOrCollege}
+                    onChange={(e) => setOccupationOrCollege(e.target.value)}
+                    placeholder="e.g. IIT Bombay · Product Designer"
+                    className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
             <div>
@@ -305,6 +426,34 @@ export function OnboardingPage() {
 
         {step === 3 && (
           <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/65 p-4">
+              <div>
+                <p className="text-xs font-semibold text-ink">Auto-fill from GPS</p>
+                <p className="text-[11px] text-ink-muted">
+                  Uses browser location + OpenStreetMap Nominatim to prefill your city &amp; area.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={locating}
+                onClick={handleDetectLocation}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface disabled:opacity-60"
+              >
+                {locating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                ) : (
+                  <LocateFixed className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
+                )}
+                {locating ? 'Detecting…' : 'Detect My Location'}
+              </button>
+            </div>
+
+            {locationNote && (
+              <p className="rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-xs text-ink-muted">
+                {locationNote}
+              </p>
+            )}
+
             <div>
               <label htmlFor="ob-city" className="block text-xs font-semibold text-ink">
                 City

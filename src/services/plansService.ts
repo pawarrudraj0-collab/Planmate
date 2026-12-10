@@ -8,18 +8,32 @@ import type {
   Profile,
 } from '../types/planmate';
 
+export type HostProfileSummary = Pick<
+  Profile,
+  | 'id'
+  | 'full_name'
+  | 'username'
+  | 'avatar_url'
+  | 'city'
+  | 'area'
+  | 'occupation_or_college'
+  | 'instagram_handle'
+  | 'linkedin_url'
+  | 'languages'
+  | 'hosted_count'
+  | 'attended_count'
+> &
+  Partial<Pick<Profile, 'bio' | 'interests'>>;
+
 export interface PlanWithMeta extends Plan {
-  host: Pick<Profile, 'id' | 'full_name' | 'username' | 'avatar_url' | 'city' | 'area' | 'hosted_count' | 'attended_count'>;
+  host: HostProfileSummary;
   occupied_seats: number;
   confirmed_count: number;
   is_sample_preview?: boolean;
 }
 
 export interface ParticipantWithProfile extends PlanParticipant {
-  profile: Pick<
-    Profile,
-    'id' | 'full_name' | 'username' | 'avatar_url' | 'city' | 'area' | 'hosted_count' | 'attended_count'
-  >;
+  profile: HostProfileSummary;
 }
 
 export interface PlanDetailData {
@@ -58,6 +72,10 @@ export interface CreatePlanPayload {
   city: string;
   area?: string;
   mapUrl?: string;
+  venueLat?: number | null;
+  venueLng?: number | null;
+  minAge?: number | null;
+  maxAge?: number | null;
   capacity: number;
   requiresApproval: boolean;
   requiresRiskWaiver: boolean;
@@ -69,6 +87,25 @@ export interface CreatePlanPayload {
 export function calculatePlatformFeeInr(isPaid: boolean, basePriceInr: number): number {
   if (!isPaid || basePriceInr <= 0) return 0;
   return Math.max(15, Math.round(basePriceInr * 0.1));
+}
+
+export function formatAgeCriteriaLabel(
+  minAge?: number | null,
+  maxAge?: number | null
+): string | null {
+  if (minAge == null && maxAge == null) return null;
+  if (minAge != null && maxAge != null) return `Ages ${minAge}–${maxAge}`;
+  if (minAge != null) return `${minAge}+ only`;
+  return `Under ${maxAge}`;
+}
+
+export function generatePreviewTicketCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i += 1) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `PM-${suffix}`;
 }
 
 // ============================================================================
@@ -414,43 +451,85 @@ export async function fetchPlans(filters: FetchPlansFilters = {}): Promise<PlanW
     });
   }
 
-  let query = supabase
-    .from('plans')
-    .select(
+  const buildPlansQuery = (includeV2ProfileFields: boolean) => {
+    const hostSelect = includeV2ProfileFields
+      ? 'id, full_name, username, avatar_url, bio, city, area, occupation_or_college, instagram_handle, linkedin_url, languages, interests, hosted_count, attended_count'
+      : 'id, full_name, username, avatar_url, bio, city, area, interests, hosted_count, attended_count';
+
+    let q = supabase!
+      .from('plans')
+      .select(
+        `
+        *,
+        host:profiles!plans_host_id_fkey(${hostSelect})
       `
-      *,
-      host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, city, area, hosted_count, attended_count),
-      plan_participants(role, status, payment_hold_expires_at)
-    `
-    )
-    .in('status', ['open', 'full', 'in_progress'])
-    .order('starts_at', { ascending: true });
+      )
+      .in('status', ['open', 'full', 'in_progress'])
+      .order('starts_at', { ascending: true });
 
-  if (filters.category && filters.category !== 'all') {
-    query = query.eq('category', filters.category);
-  }
-  if (filters.hostId) {
-    query = query.eq('host_id', filters.hostId);
-  }
-  if (filters.pricing === 'free') {
-    query = query.eq('is_paid', false);
-  } else if (filters.pricing === 'paid') {
-    query = query.eq('is_paid', true);
-  }
+    if (filters.category && filters.category !== 'all') {
+      q = q.eq('category', filters.category);
+    }
+    if (filters.hostId) {
+      q = q.eq('host_id', filters.hostId);
+    }
+    if (filters.pricing === 'free') {
+      q = q.eq('is_paid', false);
+    } else if (filters.pricing === 'paid') {
+      q = q.eq('is_paid', true);
+    }
+    return q;
+  };
 
-  const { data, error } = await query;
+  let { data, error } = await buildPlansQuery(true);
+  if (error) {
+    const fallback = await buildPlansQuery(false);
+    data = fallback.data;
+    error = fallback.error;
+  }
   if (error || !data) {
     return [];
   }
 
-  const nowMs = Date.now();
-  const mapped: PlanWithMeta[] = (data as Array<Record<string, unknown>>).map((row) => {
-    const participants =
-      (row.plan_participants as Array<{
+  // Separately fetch participant seat counts (non-fatal if RLS/migration is pending)
+  const planIds = (data as Array<{ id: string }>).map((r) => r.id);
+  const participantsByPlan = new Map<
+    string,
+    Array<{ role: string; status: ParticipantStatus; payment_hold_expires_at?: string | null }>
+  >();
+
+  if (planIds.length > 0) {
+    let { data: partRows, error: partErr } = await supabase
+      .from('plan_participants')
+      .select('plan_id, role, status, payment_hold_expires_at')
+      .in('plan_id', planIds);
+
+    if (partErr) {
+      const partFallback = await supabase
+        .from('plan_participants')
+        .select('plan_id, role, status')
+        .in('plan_id', planIds);
+      partRows = partFallback.data as typeof partRows;
+      partErr = partFallback.error;
+    }
+
+    if (!partErr && partRows) {
+      for (const p of partRows as Array<{
+        plan_id: string;
         role: string;
         status: ParticipantStatus;
         payment_hold_expires_at?: string | null;
-      }>) ?? [];
+      }>) {
+        const list = participantsByPlan.get(p.plan_id) ?? [];
+        list.push(p);
+        participantsByPlan.set(p.plan_id, list);
+      }
+    }
+  }
+
+  const nowMs = Date.now();
+  const mapped: PlanWithMeta[] = (data as Array<Record<string, unknown>>).map((row) => {
+    const participants = participantsByPlan.get(String(row.id)) ?? [];
     const guestHeld = participants.filter(
       (p) =>
         p.role === 'guest' &&
@@ -623,31 +702,60 @@ export async function fetchPlanById(
     };
   }
 
-  const { data: planRow, error: planError } = await supabase
+  let { data: planRow, error: planError } = await supabase
     .from('plans')
     .select(
       `
       *,
-      host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, city, area, hosted_count, attended_count)
+      host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, bio, city, area, occupation_or_college, instagram_handle, linkedin_url, languages, interests, hosted_count, attended_count)
     `
     )
     .eq('id', planId)
     .maybeSingle();
 
+  if (planError) {
+    const fallback = await supabase
+      .from('plans')
+      .select(
+        `
+        *,
+        host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, bio, city, area, interests, hosted_count, attended_count)
+      `
+      )
+      .eq('id', planId)
+      .maybeSingle();
+    planRow = fallback.data;
+    planError = fallback.error;
+  }
+
   if (planError || !planRow) {
     return null;
   }
 
-  const { data: participantRows } = await supabase
+  let { data: participantRows, error: partErr } = await supabase
     .from('plan_participants')
     .select(
       `
       *,
-      profile:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, city, area, hosted_count, attended_count)
+      profile:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, bio, city, area, occupation_or_college, instagram_handle, linkedin_url, languages, interests, hosted_count, attended_count)
     `
     )
     .eq('plan_id', planId)
     .order('created_at', { ascending: true });
+
+  if (partErr) {
+    const fallbackPart = await supabase
+      .from('plan_participants')
+      .select(
+        `
+        *,
+        profile:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, bio, city, area, interests, hosted_count, attended_count)
+      `
+      )
+      .eq('plan_id', planId)
+      .order('created_at', { ascending: true });
+    participantRows = fallbackPart.data;
+  }
 
   const participants = ((participantRows as ParticipantWithProfile[] | null) ?? []).map((p) => ({
     ...p,
@@ -677,18 +785,35 @@ export async function fetchPlanById(
   ).length;
 
   const raw = planRow as unknown as Plan & { host: PlanWithMeta['host'] | null };
+  const resolvedHost: PlanWithMeta['host'] = raw.host ?? {
+    id: raw.host_id,
+    full_name: 'PlanMate Host',
+    username: null,
+    avatar_url: null,
+    city: null,
+    area: null,
+    hosted_count: 0,
+    attended_count: 0,
+  };
+
+  if (!participants.some((p) => p.user_id === raw.host_id)) {
+    participants.unshift({
+      id: `pp-host-${raw.id}`,
+      plan_id: raw.id,
+      user_id: raw.host_id,
+      role: 'host',
+      status: 'confirmed',
+      waiver_accepted_at: null,
+      payment_hold_expires_at: null,
+      ticket_code: `PM-${raw.id.slice(0, 6).toUpperCase()}`,
+      created_at: raw.created_at,
+      profile: resolvedHost,
+    });
+  }
+
   const plan: PlanWithMeta = {
     ...raw,
-    host: raw.host ?? {
-      id: raw.host_id,
-      full_name: 'PlanMate Host',
-      username: null,
-      avatar_url: null,
-      city: null,
-      area: null,
-      hosted_count: 0,
-      attended_count: 0,
-    },
+    host: resolvedHost,
     occupied_seats: guestHeld,
     confirmed_count: confirmedCount,
     is_sample_preview: false,
@@ -710,6 +835,8 @@ export async function createPlan(
 ): Promise<{ plan: PlanWithMeta | null; error: string | null }> {
   const platformFeeInr = calculatePlatformFeeInr(payload.isPaid, payload.basePriceInr);
   const basePriceInr = payload.isPaid ? Math.max(0, Math.round(payload.basePriceInr)) : 0;
+  // Paid events use instant booking upon payment — no host approval required
+  const effectiveRequiresApproval = payload.isPaid ? false : payload.requiresApproval;
 
   if (!isSupabaseConfigured || !supabase) {
     const newId = `preview-plan-${Date.now()}`;
@@ -726,8 +853,12 @@ export async function createPlan(
       city: payload.city.trim(),
       area: payload.area?.trim() || null,
       map_url: payload.mapUrl?.trim() || null,
+      venue_lat: payload.venueLat ?? null,
+      venue_lng: payload.venueLng ?? null,
+      min_age: payload.minAge ?? null,
+      max_age: payload.maxAge ?? null,
       capacity: payload.capacity,
-      requires_approval: payload.requiresApproval,
+      requires_approval: effectiveRequiresApproval,
       requires_risk_waiver: payload.requiresRiskWaiver,
       is_paid: payload.isPaid,
       base_price_inr: basePriceInr,
@@ -743,30 +874,49 @@ export async function createPlan(
     return { plan: newPlan, error: null };
   }
 
-  const { data, error } = await supabase
+  const coreInsert = {
+    host_id: payload.hostId,
+    title: payload.title.trim(),
+    category: payload.category,
+    cover_image_url: payload.coverImageUrl.trim() || null,
+    description: payload.description.trim() || null,
+    starts_at: payload.startsAt,
+    ends_at: payload.endsAt || null,
+    location_name: payload.locationName.trim(),
+    city: payload.city.trim(),
+    area: payload.area?.trim() || null,
+    map_url: payload.mapUrl?.trim() || null,
+    capacity: payload.capacity,
+    requires_approval: effectiveRequiresApproval,
+    requires_risk_waiver: payload.requiresRiskWaiver,
+    is_paid: payload.isPaid,
+    base_price_inr: basePriceInr,
+    platform_fee_inr: platformFeeInr,
+    status: payload.status,
+  };
+
+  let { data, error } = await supabase
     .from('plans')
     .insert({
-      host_id: payload.hostId,
-      title: payload.title.trim(),
-      category: payload.category,
-      cover_image_url: payload.coverImageUrl.trim() || null,
-      description: payload.description.trim() || null,
-      starts_at: payload.startsAt,
-      ends_at: payload.endsAt || null,
-      location_name: payload.locationName.trim(),
-      city: payload.city.trim(),
-      area: payload.area?.trim() || null,
-      map_url: payload.mapUrl?.trim() || null,
-      capacity: payload.capacity,
-      requires_approval: payload.requiresApproval,
-      requires_risk_waiver: payload.requiresRiskWaiver,
-      is_paid: payload.isPaid,
-      base_price_inr: basePriceInr,
-      platform_fee_inr: platformFeeInr,
-      status: payload.status,
+      ...coreInsert,
+      venue_lat: payload.venueLat ?? null,
+      venue_lng: payload.venueLng ?? null,
+      min_age: payload.minAge ?? null,
+      max_age: payload.maxAge ?? null,
     })
     .select()
     .single();
+
+  // Graceful fallback if 006_v2_profiles_age_maps_tickets.sql hasn't been applied yet
+  if (error && error.message.toLowerCase().includes('schema cache')) {
+    const retry = await supabase
+      .from('plans')
+      .insert(coreInsert)
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     return { plan: null, error: error?.message ?? 'Failed to create plan.' };
@@ -808,10 +958,10 @@ export async function requestToJoinPlan(
       return { participant: null, error: 'Please accept the activity risk waiver before joining.' };
     }
 
-    const nextStatus: ParticipantStatus = plan.requires_approval
-      ? 'requested'
-      : plan.is_paid
-        ? 'approved_pending_payment'
+    const nextStatus: ParticipantStatus = plan.is_paid
+      ? 'approved_pending_payment'
+      : plan.requires_approval
+        ? 'requested'
         : 'confirmed';
 
     const holdExpiresAt =
@@ -832,6 +982,7 @@ export async function requestToJoinPlan(
       status: nextStatus,
       waiver_accepted_at: plan.requires_risk_waiver ? new Date().toISOString() : null,
       payment_hold_expires_at: holdExpiresAt,
+      ticket_code: nextStatus === 'confirmed' ? generatePreviewTicketCode() : null,
       created_at: new Date().toISOString(),
       profile: {
         id: uid,
@@ -847,6 +998,9 @@ export async function requestToJoinPlan(
 
     record.status = nextStatus;
     record.payment_hold_expires_at = holdExpiresAt;
+    if (nextStatus === 'confirmed' && !record.ticket_code) {
+      record.ticket_code = generatePreviewTicketCode();
+    }
     if (!existing) {
       list.push(record);
     }
@@ -877,7 +1031,10 @@ export async function requestToJoinPlan(
         isPlanFull: true,
       };
     }
-    return { participant: null, error: error.message };
+    const cleaned = error.message
+      .replace(/^AGE_REQUIRED:\s*/i, '')
+      .replace(/^AGE_RESTRICTED:\s*/i, '');
+    return { participant: null, error: cleaned };
   }
 
   return { participant: data as PlanParticipant, error: null };
@@ -908,7 +1065,10 @@ export async function decideJoinRequest(
         isPlanFull: true,
       };
     }
-    return { participant: null, error: error.message };
+    const cleaned = error.message
+      .replace(/^AGE_REQUIRED:\s*/i, '')
+      .replace(/^AGE_RESTRICTED:\s*/i, '');
+    return { participant: null, error: cleaned };
   }
 
   return { participant: data as PlanParticipant, error: null };
@@ -962,6 +1122,9 @@ export function confirmPreviewParticipantSeat(
   if (existing) {
     existing.status = 'confirmed';
     existing.payment_hold_expires_at = null;
+    if (!existing.ticket_code) {
+      existing.ticket_code = generatePreviewTicketCode();
+    }
   } else {
     previewParticipantsStore[planId] = [
       ...existingList,
@@ -972,6 +1135,7 @@ export function confirmPreviewParticipantSeat(
         role: 'guest',
         status: 'confirmed',
         waiver_accepted_at: null,
+        ticket_code: generatePreviewTicketCode(),
         created_at: new Date().toISOString(),
         profile: {
           id: userId,
@@ -1003,6 +1167,7 @@ export interface DashboardPlanItem {
   plan: PlanWithMeta;
   userRole: 'host' | 'guest';
   userStatus: ParticipantStatus;
+  ticketCode?: string | null;
 }
 
 export interface HostPendingRequestItem {
@@ -1032,6 +1197,7 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
           plan: previewPlansStore[0],
           userRole: 'host' as const,
           userStatus: 'confirmed' as const,
+          ticketCode: 'PM-HOST01',
         },
       ] satisfies DashboardPlanItem[]
     ).filter((item) => item.plan && item.plan.status !== 'completed');
@@ -1042,6 +1208,7 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
         plan,
         userRole: 'host' as const,
         userStatus: 'confirmed' as ParticipantStatus,
+        ticketCode: 'PM-DONE01',
       }));
 
     const fallbackCompleted: DashboardPlanItem = {
@@ -1053,6 +1220,7 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
       },
       userRole: 'guest',
       userStatus: 'confirmed',
+      ticketCode: 'PM-YEOOR1',
     };
 
     const hostPendingRequests: HostPendingRequestItem[] = [
@@ -1073,20 +1241,39 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
     };
   }
 
-  const { data: myRows } = await supabase
+  let { data: myRows, error: myRowsErr } = await supabase
     .from('plan_participants')
     .select(
       `
       role,
       status,
+      ticket_code,
       plan:plans(
         *,
-        host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, city, area, hosted_count, attended_count)
+        host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, bio, city, area, occupation_or_college, instagram_handle, linkedin_url, languages, interests, hosted_count, attended_count)
       )
     `
     )
     .eq('user_id', userId)
     .in('status', ['requested', 'approved_pending_payment', 'confirmed']);
+
+  if (myRowsErr) {
+    const fallbackRows = await supabase
+      .from('plan_participants')
+      .select(
+        `
+        role,
+        status,
+        plan:plans(
+          *,
+          host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, bio, city, area, interests, hosted_count, attended_count)
+        )
+      `
+      )
+      .eq('user_id', userId)
+      .in('status', ['requested', 'approved_pending_payment', 'confirmed']);
+    myRows = fallbackRows.data as typeof myRows;
+  }
 
   const upcomingAndActive: DashboardPlanItem[] = [];
   const completedPlans: DashboardPlanItem[] = [];
@@ -1094,6 +1281,7 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
   for (const row of (myRows as Array<{
     role: 'host' | 'guest';
     status: ParticipantStatus;
+    ticket_code?: string | null;
     plan: (Plan & { host: PlanWithMeta['host'] }) | null;
   }> | null) ?? []) {
     if (!row.plan) continue;
@@ -1105,6 +1293,7 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
       },
       userRole: row.role,
       userStatus: row.status,
+      ticketCode: row.ticket_code ?? null,
     };
     if (row.plan.status === 'completed') {
       completedPlans.push(item);
@@ -1113,10 +1302,55 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
     }
   }
 
-  const { data: hostedPlans } = await supabase
+  let { data: hostedPlans, error: hostedErr } = await supabase
     .from('plans')
-    .select('id, title')
-    .eq('host_id', userId);
+    .select(
+      `
+      *,
+      host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, bio, city, area, occupation_or_college, instagram_handle, linkedin_url, languages, interests, hosted_count, attended_count)
+    `
+    )
+    .eq('host_id', userId)
+    .order('starts_at', { ascending: true });
+
+  if (hostedErr) {
+    const fallbackHosted = await supabase
+      .from('plans')
+      .select(
+        `
+        *,
+        host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, bio, city, area, interests, hosted_count, attended_count)
+      `
+      )
+      .eq('host_id', userId)
+      .order('starts_at', { ascending: true });
+    hostedPlans = fallbackHosted.data;
+  }
+
+  const seenPlanIds = new Set<string>([
+    ...upcomingAndActive.map((i) => i.plan.id),
+    ...completedPlans.map((i) => i.plan.id),
+  ]);
+
+  for (const hp of (hostedPlans as Array<Plan & { host: PlanWithMeta['host'] }> | null) ?? []) {
+    if (seenPlanIds.has(hp.id) || hp.status === 'cancelled') continue;
+    seenPlanIds.add(hp.id);
+    const item: DashboardPlanItem = {
+      plan: {
+        ...hp,
+        occupied_seats: 0,
+        confirmed_count: 0,
+      },
+      userRole: 'host',
+      userStatus: 'confirmed',
+      ticketCode: `PM-${hp.id.slice(0, 6).toUpperCase()}`,
+    };
+    if (hp.status === 'completed') {
+      completedPlans.push(item);
+    } else {
+      upcomingAndActive.push(item);
+    }
+  }
 
   const hostedIds = ((hostedPlans as Array<{ id: string; title: string }> | null) ?? []).map(
     (p) => p.id

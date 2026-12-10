@@ -9,10 +9,14 @@ import {
   Inbox,
   Loader2,
   MapPin,
+  Pencil,
   Plus,
+  Ticket,
   X,
 } from 'lucide-react';
+import { EditProfileModal } from '../components/EditProfileModal';
 import { FeedbackModal } from '../components/FeedbackModal';
+import { TicketModal } from '../components/TicketModal';
 import { useAuth } from '../context/AuthContext';
 import { fetchEarnedRecognitionTags } from '../services/feedbackService';
 import {
@@ -21,6 +25,7 @@ import {
   fetchPlanById,
   type DashboardData,
   type ParticipantWithProfile,
+  type PlanWithMeta,
 } from '../services/plansService';
 import { APPROVED_CATEGORY_LIST } from '../types/planmate';
 
@@ -45,6 +50,11 @@ export function DashboardPage() {
     id: string;
     title: string;
     participants: ParticipantWithProfile[];
+  } | null>(null);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [ticketView, setTicketView] = useState<{
+    plan: PlanWithMeta;
+    ticketCode: string;
   } | null>(null);
 
   const effectiveUserId = user?.id ?? (!isConfigured ? 'preview-user' : null);
@@ -199,13 +209,23 @@ export function DashboardPage() {
               )}
             </div>
 
-            <Link
-              to="/plans/new"
-              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-ink transition-opacity hover:opacity-90"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              Host a new plan
-            </Link>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setEditProfileOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface"
+              >
+                <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Edit Profile
+              </button>
+              <Link
+                to="/plans/new"
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-ink transition-opacity hover:opacity-90"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                Host a new plan
+              </Link>
+            </div>
           </div>
         </div>
       </div>
@@ -298,7 +318,7 @@ export function DashboardPage() {
               </Link>
             </div>
           ) : (
-            data.upcomingAndActive.map(({ plan, userRole, userStatus }) => (
+            data.upcomingAndActive.map(({ plan, userRole, userStatus, ticketCode }) => (
               <div
                 key={plan.id}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center"
@@ -325,13 +345,30 @@ export function DashboardPage() {
                   </p>
                 </div>
 
-                <Link
-                  to={`/plans/${plan.id}`}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-surface"
-                >
-                  Open Plan
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {userStatus === 'confirmed' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTicketView({
+                          plan,
+                          ticketCode: ticketCode || `PM-${plan.id.slice(0, 6).toUpperCase()}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-ink transition-opacity hover:opacity-90"
+                    >
+                      <Ticket className="h-3.5 w-3.5" />
+                      View Ticket
+                    </button>
+                  )}
+                  <Link
+                    to={`/plans/${plan.id}`}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-surface"
+                  >
+                    Open Plan
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
             ))
           )}
@@ -402,7 +439,7 @@ export function DashboardPage() {
               </p>
             </div>
           ) : (
-            data.completedPlans.map(({ plan, userRole }) => (
+            data.completedPlans.map(({ plan, userRole, userStatus, ticketCode }) => (
               <div
                 key={plan.id}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center"
@@ -420,7 +457,22 @@ export function DashboardPage() {
                   <p className="mt-1 font-mono text-xs text-ink-muted">{plan.location_name}</p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {userStatus === 'confirmed' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTicketView({
+                          plan,
+                          ticketCode: ticketCode || `PM-${plan.id.slice(0, 6).toUpperCase()}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-surface"
+                    >
+                      <Ticket className="h-3.5 w-3.5 text-primary" />
+                      View Ticket
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openFeedbackForPlan(plan.id, plan.title)}
@@ -451,6 +503,25 @@ export function DashboardPage() {
           currentUserId={effectiveUserId}
           participants={feedbackPlan.participants}
           onSubmitted={loadDashboard}
+        />
+      )}
+
+      <EditProfileModal
+        key={profile?.id ?? 'preview'}
+        isOpen={editProfileOpen}
+        onClose={() => setEditProfileOpen(false)}
+        initialProfile={profile}
+        fallbackName={displayName}
+      />
+
+      {ticketView && (
+        <TicketModal
+          isOpen={Boolean(ticketView)}
+          onClose={() => setTicketView(null)}
+          plan={ticketView.plan}
+          attendeeName={displayName}
+          attendeeUsername={profile?.username}
+          ticketCode={ticketView.ticketCode}
         />
       )}
     </section>

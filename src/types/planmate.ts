@@ -47,6 +47,13 @@ export interface Profile {
   bio: string | null;
   city: string | null;
   area: string | null;
+  date_of_birth?: string | null;
+  occupation_or_college?: string | null;
+  instagram_handle?: string | null;
+  linkedin_url?: string | null;
+  languages?: string[];
+  latitude?: number | null;
+  longitude?: number | null;
   interests: ApprovedCategory[];
   role: UserRole;
   hosted_count: number;
@@ -67,6 +74,10 @@ export interface Plan {
   city: string;
   area: string | null;
   map_url: string | null;
+  venue_lat?: number | null;
+  venue_lng?: number | null;
+  min_age?: number | null;
+  max_age?: number | null;
   capacity: number;
   requires_approval: boolean;
   requires_risk_waiver: boolean;
@@ -85,6 +96,7 @@ export interface PlanParticipant {
   status: ParticipantStatus;
   waiver_accepted_at: string | null;
   payment_hold_expires_at?: string | null;
+  ticket_code?: string | null;
   created_at: string;
 }
 

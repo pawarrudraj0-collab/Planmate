@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -7,20 +7,30 @@ import {
   Image as ImageIcon,
   Loader2,
   MapPin,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import {
+  buildGoogleMapsEmbedUrl,
+  buildGoogleMapsPinUrl,
+  searchPlacesNominatim,
+  type PlaceSuggestion,
+} from '../lib/geocoding';
 import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import {
   COVER_IMAGE_PRESETS,
   calculatePlatformFeeInr,
   createPlan,
+  formatAgeCriteriaLabel,
 } from '../services/plansService';
 import { APPROVED_CATEGORY_LIST, type ApprovedCategory } from '../types/planmate';
 
 const AREA_SUGGESTIONS = ['Vasai-Virar', 'Bandra', 'Powai', 'Andheri', 'Thane', 'Navi Mumbai'];
+
+type AgePreset = 'all' | '16+' | '18+' | '21+' | 'custom';
 
 function defaultDateString(): string {
   const d = new Date();
@@ -44,10 +54,20 @@ export function CreatePlanPage() {
   const [city, setCity] = useState('Mumbai');
   const [area, setArea] = useState('Bandra');
   const [mapUrl, setMapUrl] = useState('');
+  const [venueLat, setVenueLat] = useState<number | null>(null);
+  const [venueLng, setVenueLng] = useState<number | null>(null);
+
+  const [placeSuggestions, setPlaceSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
+  const [suppressSearch, setSuppressSearch] = useState(false);
 
   const [capacity, setCapacity] = useState(10);
   const [requiresApproval, setRequiresApproval] = useState(true);
   const [requiresRiskWaiver, setRequiresRiskWaiver] = useState(false);
+
+  const [agePreset, setAgePreset] = useState<AgePreset>('all');
+  const [customMinAge, setCustomMinAge] = useState<number>(18);
+  const [customMaxAge, setCustomMaxAge] = useState<number>(35);
 
   const [isPaid, setIsPaid] = useState(false);
   const [basePriceInr, setBasePriceInr] = useState(400);
@@ -58,6 +78,66 @@ export function CreatePlanPage() {
   const platformFeeInr = calculatePlatformFeeInr(isPaid, basePriceInr);
   const totalPriceInr = isPaid ? basePriceInr + platformFeeInr : 0;
 
+  const resolvedMinAge: number | null =
+    agePreset === '16+'
+      ? 16
+      : agePreset === '18+'
+        ? 18
+        : agePreset === '21+'
+          ? 21
+          : agePreset === 'custom'
+            ? customMinAge
+            : null;
+  const resolvedMaxAge: number | null = agePreset === 'custom' ? customMaxAge : null;
+  const ageLabel = formatAgeCriteriaLabel(resolvedMinAge, resolvedMaxAge);
+
+  // Debounced Nominatim place autocomplete when typing venue/address
+  useEffect(() => {
+    if (suppressSearch) {
+      setSuppressSearch(false);
+      return;
+    }
+
+    const q = locationName.trim();
+    if (q.length < 3) {
+      setPlaceSuggestions([]);
+      setSearchingPlaces(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearchingPlaces(true);
+      try {
+        const queryWithCity = city.trim() && !q.toLowerCase().includes(city.toLowerCase())
+          ? `${q}, ${city.trim()}`
+          : q;
+        const results = await searchPlacesNominatim(queryWithCity, controller.signal);
+        setPlaceSuggestions(results);
+      } catch {
+        setPlaceSuggestions([]);
+      } finally {
+        setSearchingPlaces(false);
+      }
+    }, 350);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [locationName, city]);
+
+  const handleSelectPlace = (suggestion: PlaceSuggestion) => {
+    setSuppressSearch(true);
+    setLocationName(suggestion.placeName);
+    if (suggestion.city) setCity(suggestion.city);
+    if (suggestion.area) setArea(suggestion.area);
+    setVenueLat(suggestion.lat);
+    setVenueLng(suggestion.lng);
+    setMapUrl(buildGoogleMapsPinUrl(suggestion.lat, suggestion.lng));
+    setPlaceSuggestions([]);
+  };
+
   const handleCategoryChange = (nextCategory: ApprovedCategory) => {
     setCategory(nextCategory);
     if (nextCategory === 'Outdoor Activities') {
@@ -66,6 +146,13 @@ export function CreatePlanPage() {
     const preset = COVER_IMAGE_PRESETS.find((item) => item.category === nextCategory);
     if (preset && COVER_IMAGE_PRESETS.some((item) => item.url === coverImageUrl)) {
       setCoverImageUrl(preset.url);
+    }
+  };
+
+  const handleTogglePaid = (paid: boolean) => {
+    setIsPaid(paid);
+    if (paid) {
+      setRequiresApproval(false);
     }
   };
 
@@ -87,6 +174,16 @@ export function CreatePlanPage() {
     if (capacity < 2 || capacity > 100) {
       setError('Capacity must be between 2 and 100.');
       return;
+    }
+    if (agePreset === 'custom') {
+      if (customMinAge < 13 || customMinAge > 99) {
+        setError('Minimum age must be between 13 and 99.');
+        return;
+      }
+      if (customMaxAge < customMinAge || customMaxAge > 99) {
+        setError('Maximum age must be greater than or equal to minimum age (up to 99).');
+        return;
+      }
     }
     if (isPaid && basePriceInr < 50) {
       setError('Paid plans must have a host ticket price of at least ₹50.');
@@ -121,8 +218,12 @@ export function CreatePlanPage() {
         city,
         area,
         mapUrl: safeMapUrl ?? undefined,
+        venueLat,
+        venueLng,
+        minAge: resolvedMinAge,
+        maxAge: resolvedMaxAge,
         capacity,
-        requiresApproval,
+        requiresApproval: isPaid ? false : requiresApproval,
         requiresRiskWaiver,
         isPaid,
         basePriceInr,
@@ -140,6 +241,8 @@ export function CreatePlanPage() {
     }
   };
 
+  const effectiveApproval = isPaid ? false : requiresApproval;
+
   return (
     <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 md:py-14 lg:px-8">
       <div className="border-b border-border pb-6">
@@ -150,8 +253,8 @@ export function CreatePlanPage() {
           Create a real-world plan
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
-          Set clear expectations, exact capacity limits, and transparent pricing before anyone
-          requests a seat.
+          Set clear expectations, exact capacity limits, venue map pin, and transparent INR
+          pricing before anyone joins.
         </p>
       </div>
 
@@ -261,7 +364,7 @@ export function CreatePlanPage() {
 
           {/* Section 2: Schedule & Location */}
           <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="font-serif text-2xl text-ink">2. Schedule & Location</h2>
+            <h2 className="font-serif text-2xl text-ink">2. Schedule & Venue Pin</h2>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <div>
@@ -303,18 +406,51 @@ export function CreatePlanPage() {
             </div>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
+              <div className="relative sm:col-span-2">
                 <label htmlFor="plan-venue" className="block text-xs font-semibold text-ink">
-                  Venue / Meeting point name
+                  Venue / Meeting point search
                 </label>
-                <input
-                  id="plan-venue"
-                  type="text"
-                  value={locationName}
-                  onChange={(e) => setLocationName(e.target.value)}
-                  placeholder="e.g. Blue Tokai Roasters, Hiranandani"
-                  className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
-                />
+                <div className="relative mt-1.5">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    id="plan-venue"
+                    type="text"
+                    value={locationName}
+                    onChange={(e) => setLocationName(e.target.value)}
+                    placeholder="Type a venue or street (e.g. Blue Tokai Powai, Carter Road Bandra)"
+                    className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-10 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                  />
+                  {searchingPlaces && (
+                    <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />
+                  )}
+                </div>
+
+                {placeSuggestions.length > 0 && (
+                  <ul
+                    role="listbox"
+                    aria-label="Venue suggestions"
+                    className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-md"
+                  >
+                    {placeSuggestions.map((item) => (
+                      <li key={item.placeId}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectPlace(item)}
+                          className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-surface"
+                        >
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-ink">{item.placeName}</p>
+                            <p className="truncate text-[11px] text-ink-muted">{item.displayName}</p>
+                          </div>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div>
@@ -365,24 +501,48 @@ export function CreatePlanPage() {
 
             <div className="mt-4">
               <label htmlFor="plan-map" className="block text-xs font-semibold text-ink">
-                Google Maps link <span className="font-normal text-ink-muted">(optional)</span>
+                Google Maps pin link <span className="font-normal text-ink-muted">(auto-filled on place pick, or paste custom URL)</span>
               </label>
               <input
                 id="plan-map"
                 type="url"
                 value={mapUrl}
                 onChange={(e) => setMapUrl(e.target.value)}
-                placeholder="https://maps.google.com/?q=..."
+                placeholder="https://www.google.com/maps/search/?api=1&query=..."
                 className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
               />
             </div>
+
+            {venueLat != null && venueLng != null && (
+              <div className="mt-4 overflow-hidden rounded-xl border border-border bg-surface">
+                <div className="flex items-center justify-between border-b border-border px-3.5 py-2 font-mono text-[11px] text-ink-muted">
+                  <span>Pinned Coordinates: {venueLat.toFixed(4)}, {venueLng.toFixed(4)}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVenueLat(null);
+                      setVenueLng(null);
+                    }}
+                    className="text-accent hover:underline"
+                  >
+                    Clear pin
+                  </button>
+                </div>
+                <iframe
+                  title="Venue map preview"
+                  src={buildGoogleMapsEmbedUrl(venueLat, venueLng)}
+                  loading="lazy"
+                  className="h-52 w-full border-0"
+                />
+              </div>
+            )}
           </div>
 
-          {/* Section 3: Capacity & Rules */}
+          {/* Section 3: Capacity, Age Criteria & Rules */}
           <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="font-serif text-2xl text-ink">3. Capacity & Participant Rules</h2>
+            <h2 className="font-serif text-2xl text-ink">3. Capacity, Age Criteria & Rules</h2>
 
-            <div className="mt-4 space-y-4">
+            <div className="mt-4 space-y-5">
               <div>
                 <div className="flex items-center justify-between">
                   <label htmlFor="plan-capacity" className="text-xs font-semibold text-ink">
@@ -403,19 +563,89 @@ export function CreatePlanPage() {
                 />
               </div>
 
-              <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-border bg-canvas p-4">
+              {/* Age Restriction Presets */}
+              <div>
+                <span className="block text-xs font-semibold text-ink">
+                  Age restriction <span className="font-normal text-ink-muted">(optional)</span>
+                </span>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(
+                    [
+                      { id: 'all', label: 'All Ages' },
+                      { id: '16+', label: '16+' },
+                      { id: '18+', label: '18+' },
+                      { id: '21+', label: '21+' },
+                      { id: 'custom', label: 'Custom Min–Max' },
+                    ] as const
+                  ).map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setAgePreset(preset.id)}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                        agePreset === preset.id
+                          ? 'border-primary bg-primary text-primary-ink'
+                          : 'border-border bg-canvas text-ink hover:bg-surface'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                {agePreset === 'custom' && (
+                  <div className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-border bg-canvas p-3.5">
+                    <div>
+                      <label htmlFor="plan-min-age" className="block text-[11px] font-semibold text-ink">
+                        Min age (13–99)
+                      </label>
+                      <input
+                        id="plan-min-age"
+                        type="number"
+                        min={13}
+                        max={99}
+                        value={customMinAge}
+                        onChange={(e) => setCustomMinAge(Number(e.target.value))}
+                        className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="plan-max-age" className="block text-[11px] font-semibold text-ink">
+                        Max age (up to 99)
+                      </label>
+                      <input
+                        id="plan-max-age"
+                        type="number"
+                        min={customMinAge}
+                        max={99}
+                        value={customMaxAge}
+                        onChange={(e) => setCustomMaxAge(Number(e.target.value))}
+                        className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <label
+                className={`flex items-start justify-between gap-4 rounded-xl border border-border bg-canvas p-4 ${
+                  isPaid ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
+                }`}
+              >
                 <div>
                   <p className="text-sm font-semibold text-ink">Require host approval</p>
                   <p className="mt-0.5 text-xs text-ink-muted">
-                    Recommended. Guests submit a join request before receiving a seat or payment
-                    link.
+                    {isPaid
+                      ? 'Paid events use instant booking upon payment — no host approval required.'
+                      : 'Recommended for free plans. Guests submit a join request before receiving a confirmed seat.'}
                   </p>
                 </div>
                 <input
                   type="checkbox"
-                  checked={requiresApproval}
+                  disabled={isPaid}
+                  checked={effectiveApproval}
                   onChange={(e) => setRequiresApproval(e.target.checked)}
-                  className="mt-1 h-4 w-4 accent-[var(--pm-primary)]"
+                  className="mt-1 h-4 w-4 accent-[var(--pm-primary)] disabled:cursor-not-allowed"
                 />
               </label>
 
@@ -448,7 +678,7 @@ export function CreatePlanPage() {
             <div className="mt-4 grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setIsPaid(false)}
+                onClick={() => handleTogglePaid(false)}
                 className={`rounded-xl border p-3.5 text-left transition-colors ${
                   !isPaid
                     ? 'border-primary bg-primary/10 text-ink'
@@ -456,12 +686,12 @@ export function CreatePlanPage() {
                 }`}
               >
                 <p className="text-sm font-semibold text-ink">Free Plan</p>
-                <p className="mt-0.5 text-xs text-ink-muted">₹0 ticket, ₹0 platform fee</p>
+                <p className="mt-0.5 text-xs text-ink-muted">₹0 ticket, ₹0 convenience fee</p>
               </button>
 
               <button
                 type="button"
-                onClick={() => setIsPaid(true)}
+                onClick={() => handleTogglePaid(true)}
                 className={`rounded-xl border p-3.5 text-left transition-colors ${
                   isPaid
                     ? 'border-primary bg-primary/10 text-ink'
@@ -469,7 +699,9 @@ export function CreatePlanPage() {
                 }`}
               >
                 <p className="text-sm font-semibold text-ink">Paid Ticket (INR)</p>
-                <p className="mt-0.5 text-xs text-ink-muted">10% platform fee (min ₹15)</p>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  Instant checkout · Convenience Fee (10%, min ₹15)
+                </p>
               </button>
             </div>
 
@@ -501,7 +733,7 @@ export function CreatePlanPage() {
                     <span>₹{basePriceInr.toLocaleString('en-IN')}</span>
                   </div>
                   <div className="mt-1.5 flex justify-between text-ink-muted">
-                    <span>PlanMate Platform Fee (10%, min ₹15)</span>
+                    <span>Convenience Fee (incl. all taxes)</span>
                     <span>₹{platformFeeInr.toLocaleString('en-IN')}</span>
                   </div>
                   <div className="mt-2.5 flex justify-between border-t border-border pt-2.5 text-sm font-semibold text-ink">
@@ -543,7 +775,7 @@ export function CreatePlanPage() {
 
         {/* Right Live Preview Card */}
         <aside className="lg:sticky lg:top-24 lg:col-span-5">
-          <div className="rounded-2xl border border-border bg-card overflow-hidden">
+          <div className="overflow-hidden rounded-2xl border border-border bg-card">
             <div className="border-b border-border bg-surface/60 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-ink-muted">
               Live Ticket & Summary Preview
             </div>
@@ -557,13 +789,20 @@ export function CreatePlanPage() {
             </div>
 
             <div className="p-6">
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink">
-                  {category}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink">
+                    {category}
+                  </span>
+                  {ageLabel && (
+                    <span className="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-accent">
+                      {ageLabel}
+                    </span>
+                  )}
+                </div>
                 <span className="inline-flex items-center gap-1 font-mono text-xs text-primary">
                   <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {requiresApproval ? 'Host approval' : 'Open join'}
+                  {effectiveApproval ? 'Host approval' : 'Instant booking'}
                 </span>
               </div>
 
@@ -603,7 +842,7 @@ export function CreatePlanPage() {
                       <span>₹{basePriceInr.toLocaleString('en-IN')}</span>
                     </div>
                     <div className="flex justify-between text-ink-muted">
-                      <span>Platform fee</span>
+                      <span>Convenience Fee (incl. all taxes)</span>
                       <span>₹{platformFeeInr.toLocaleString('en-IN')}</span>
                     </div>
                     <div className="flex justify-between border-t border-border pt-1.5 font-semibold text-ink">

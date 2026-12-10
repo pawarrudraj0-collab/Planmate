@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -13,11 +14,13 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { PlanCard } from '../components/PlanCard';
+import { useAuth } from '../context/AuthContext';
 import {
   APPROVED_CATEGORIES,
   CORE_LOOP_STEPS,
   FEATURED_SAMPLE_PLANS,
 } from '../data/samplePlans';
+import { fetchPlans, type PlanWithMeta } from '../services/plansService';
 import type { ApprovedCategory } from '../types/plan';
 
 const CATEGORY_ICONS: Record<ApprovedCategory, LucideIcon> = {
@@ -29,6 +32,22 @@ const CATEGORY_ICONS: Record<ApprovedCategory, LucideIcon> = {
 };
 
 export function LandingPage() {
+  const { user, isConfigured } = useAuth();
+  const [livePlans, setLivePlans] = useState<PlanWithMeta[]>([]);
+
+  useEffect(() => {
+    if (!isConfigured) return;
+    let active = true;
+    fetchPlans().then((rows) => {
+      if (active && rows.length > 0) {
+        setLivePlans(rows.slice(0, 4));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isConfigured]);
+
   return (
     <div>
       {/* Asymmetric Split Hero */}
@@ -70,10 +89,10 @@ export function LandingPage() {
                   <ArrowRight className="h-4 w-4" strokeWidth={2} />
                 </Link>
                 <Link
-                  to="/plans/new"
+                  to={user ? '/dashboard' : '/auth'}
                   className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-6 py-3 text-sm font-semibold text-ink transition-colors hover:bg-surface"
                 >
-                  Host a plan
+                  {user ? 'Open dashboard' : 'Sign in / Get started'}
                 </Link>
                 <Link
                   to="/discover?mode=people-first"
@@ -235,10 +254,14 @@ export function LandingPage() {
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 font-mono text-[11px] text-ink-muted">
               <Info className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
-              <span>Sample Preview Plans · Static preview until Supabase is connected</span>
+              <span>
+                {livePlans.length > 0
+                  ? 'Live Plans · Currently open on PlanMate'
+                  : 'Sample Preview Plans · Static preview until live plans are published'}
+              </span>
             </div>
             <h2 className="mt-3 font-serif text-3xl tracking-tight text-ink sm:text-4xl">
-              Featured sample plans
+              {livePlans.length > 0 ? 'Curated live plans' : 'Featured sample plans'}
             </h2>
           </div>
 
@@ -252,9 +275,9 @@ export function LandingPage() {
         </div>
 
         <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-          {FEATURED_SAMPLE_PLANS.map((plan) => (
-            <PlanCard key={plan.id} plan={plan} />
-          ))}
+          {livePlans.length > 0
+            ? livePlans.map((plan) => <PlanCard key={plan.id} plan={plan} />)
+            : FEATURED_SAMPLE_PLANS.map((plan) => <PlanCard key={plan.id} plan={plan} />)}
         </div>
       </section>
     </div>

@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Calendar, MapPin, ShieldCheck, Users } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
-import type { PlanWithMeta } from '../services/plansService';
+import { formatAgeCriteriaLabel, type PlanWithMeta } from '../services/plansService';
 import type { SamplePlan } from '../types/plan';
 
 interface PlanCardProps {
@@ -17,6 +18,7 @@ function padTwo(value: number): string {
 }
 
 export function PlanCard({ plan }: PlanCardProps) {
+  const { user } = useAuth();
   const legacy = isLegacySamplePlan(plan);
 
   const id = plan.id;
@@ -76,6 +78,8 @@ export function PlanCard({ plan }: PlanCardProps) {
         .toUpperCase();
 
   const isSample = legacy ? plan.isSamplePreview : Boolean(plan.is_sample_preview);
+  const isHosting = !legacy && Boolean(user && user.id === plan.host_id);
+  const ageLabel = legacy ? null : formatAgeCriteriaLabel(plan.min_age, plan.max_age);
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-ink/25">
@@ -90,6 +94,16 @@ export function PlanCard({ plan }: PlanCardProps) {
           <span className="rounded-full border border-border bg-card/95 px-2.5 py-1 text-xs font-medium text-ink">
             {category}
           </span>
+          {isHosting && (
+            <span className="rounded-full bg-primary px-2.5 py-1 font-mono text-[11px] font-semibold text-primary-ink">
+              Hosting
+            </span>
+          )}
+          {ageLabel && (
+            <span className="rounded-full border border-accent/40 bg-card/95 px-2.5 py-1 font-mono text-[11px] font-semibold text-accent">
+              {ageLabel}
+            </span>
+          )}
           {isSample && (
             <span className="rounded-full border border-border bg-surface/95 px-2.5 py-1 font-mono text-[11px] text-ink-muted">
               Sample Preview
@@ -134,7 +148,7 @@ export function PlanCard({ plan }: PlanCardProps) {
                 <span className="font-mono">{formatMoney(basePrice)}</span>
               </div>
               <div className="flex items-center justify-between text-xs text-ink-muted">
-                <span>Platform fee</span>
+                <span>Convenience Fee (incl. all taxes)</span>
                 <span className="font-mono">{formatMoney(platformFee)}</span>
               </div>
               <div className="flex items-center justify-between border-t border-border pt-1.5 text-xs font-semibold text-ink">

@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import { validateUsername } from '../lib/geocoding';
 import { isSupabaseConfigured, supabase, supabaseConfigError } from '../lib/supabase';
 import type { ApprovedCategory, Profile } from '../types/planmate';
 
@@ -17,6 +18,13 @@ export interface ProfileUpdatePayload {
   interests: ApprovedCategory[];
   city: string;
   area: string;
+  date_of_birth?: string | null;
+  occupation_or_college?: string | null;
+  instagram_handle?: string | null;
+  linkedin_url?: string | null;
+  languages?: string[];
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 interface AuthResult {
@@ -288,23 +296,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
-    const cleanUsername = payload.username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-    const { data, error } = await supabase
+    const trimmedUsername = payload.username.trim();
+    if (trimmedUsername) {
+      const usernameErr = validateUsername(trimmedUsername);
+      if (usernameErr) {
+        return { error: usernameErr };
+      }
+    }
+
+    const coreFields = {
+      id: user.id,
+      full_name: payload.full_name.trim(),
+      username: trimmedUsername || null,
+      bio: payload.bio.trim() || null,
+      interests: payload.interests,
+      city: payload.city.trim(),
+      area: payload.area.trim() || null,
+    };
+
+    const v2Fields = {
+      ...coreFields,
+      date_of_birth: payload.date_of_birth?.trim() || null,
+      occupation_or_college: payload.occupation_or_college?.trim() || null,
+      instagram_handle: payload.instagram_handle?.trim().replace(/^@/, '') || null,
+      linkedin_url: payload.linkedin_url?.trim() || null,
+      languages: payload.languages ?? [],
+      latitude: payload.latitude ?? null,
+      longitude: payload.longitude ?? null,
+    };
+
+    let { data, error } = await supabase
       .from('profiles')
-      .upsert(
-        {
-          id: user.id,
-          full_name: payload.full_name.trim(),
-          username: cleanUsername || null,
-          bio: payload.bio.trim() || null,
-          interests: payload.interests,
-          city: payload.city.trim(),
-          area: payload.area.trim() || null,
-        },
-        { onConflict: 'id' }
-      )
+      .upsert(v2Fields, { onConflict: 'id' })
       .select()
       .single();
+
+    // Graceful fallback if 006_v2_profiles_age_maps_tickets.sql hasn't been applied to Supabase yet
+    if (error && error.message.toLowerCase().includes('schema cache')) {
+      const retry = await supabase
+        .from('profiles')
+        .upsert(coreFields, { onConflict: 'id' })
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       return { error: error.message };

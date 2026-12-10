@@ -183,7 +183,7 @@ export function PaymentCheckoutModal({
             <span>₹{basePriceInr.toLocaleString('en-IN')}</span>
           </div>
           <div className="flex justify-between text-ink-muted">
-            <span>PlanMate Platform Fee</span>
+            <span>Convenience Fee (incl. all taxes)</span>
             <span>₹{platformFeeInr.toLocaleString('en-IN')}</span>
           </div>
           <div className="flex justify-between border-t border-border pt-2 text-sm font-semibold text-ink">

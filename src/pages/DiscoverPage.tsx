@@ -3,11 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Compass, Flag, Loader2, MapPin, Search, Users } from 'lucide-react';
 import { PlanCard } from '../components/PlanCard';
 import { ReportModal } from '../components/ReportModal';
+import { UserProfileModal } from '../components/UserProfileModal';
 import { useAuth } from '../context/AuthContext';
 import {
   fetchPeople,
   fetchPlans,
   type DateWindowFilter,
+  type HostProfileSummary,
   type PlanWithMeta,
   type PricingFilter,
 } from '../services/plansService';
@@ -42,6 +44,7 @@ export function DiscoverPage() {
   const [hostFilterId, setHostFilterId] = useState<string | null>(null);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const [reportTarget, setReportTarget] = useState<{ id: string; name: string } | null>(null);
+  const [selectedPerson, setSelectedPerson] = useState<HostProfileSummary | null>(null);
 
   const [plans, setPlans] = useState<PlanWithMeta[]>([]);
   const [people, setPeople] = useState<Profile[]>([]);
@@ -365,17 +368,23 @@ export function DiscoverPage() {
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPerson(person)}
+                      className="flex items-center gap-3 text-left transition-opacity hover:opacity-80"
+                    >
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface font-mono text-sm font-semibold text-ink">
                         {initials}
                       </span>
                       <div>
-                        <h2 className="font-serif text-2xl leading-tight text-ink">{name}</h2>
+                        <h2 className="font-serif text-2xl leading-tight text-ink hover:text-primary">
+                          {name}
+                        </h2>
                         {person.username && (
                           <p className="font-mono text-xs text-ink-muted">@{person.username}</p>
                         )}
                       </div>
-                    </div>
+                    </button>
                   </div>
 
                   {(person.city || person.area) && (
@@ -445,6 +454,12 @@ export function DiscoverPage() {
           }}
         />
       )}
+
+      <UserProfileModal
+        profile={selectedPerson}
+        onClose={() => setSelectedPerson(null)}
+        onViewHostedPlans={(uid) => viewHostPlans(uid)}
+      />
     </section>
   );
 }
