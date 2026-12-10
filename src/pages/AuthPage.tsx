@@ -120,31 +120,34 @@ export function AuthPage() {
     }
   };
 
+  const inputClassName =
+    'w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 transition-all focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:shadow-[0_0_0_3px_rgba(217,69,43,0.22)] focus:outline-none';
+
   return (
-    <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-20 lg:px-8">
+    <section className="mx-auto max-w-[1240px] px-4 py-12 sm:px-8 md:py-20">
       <div className="grid items-start gap-12 lg:grid-cols-12">
         {/* Left Editorial Context */}
         <div className="lg:col-span-5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-ink-muted">
-            <Compass className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
-            <span>Member access</span>
+          <div className="inline-flex items-center gap-2 rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#111111] shadow-[3px_3px_0px_#111111]">
+            <Compass className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+            <span>MEMBER ACCESS</span>
           </div>
 
-          <h1 className="mt-5 font-serif text-4xl leading-tight tracking-tight text-ink sm:text-5xl">
+          <h1 className="mt-5 text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.0] tracking-[-0.035em] text-[#111111]">
             {tab === 'signin' ? 'Welcome back to PlanMate.' : 'Create your PlanMate account.'}
           </h1>
 
-          <p className="mt-4 text-base leading-relaxed text-ink-muted">
+          <p className="mt-4 text-base font-medium leading-relaxed text-[#3F3B37]">
             {tab === 'signin'
               ? 'Sign in to manage your hosted plans, track pending join requests, and confirm upcoming activities.'
               : 'Set up your profile, choose the categories you care about, and start joining or hosting structured local plans.'}
           </p>
 
-          <div className="mt-8 rounded-2xl border border-border bg-surface/60 p-5">
-            <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
-              Account & State Integrity
+          <div className="mt-8 rounded-[8px] border-2 border-[#111111] bg-[#153E35] p-5 text-[#FAF7EE] shadow-[6px_6px_0px_#111111]">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#FFE58F]">
+              ACCOUNT &amp; STATE INTEGRITY
             </p>
-            <ul className="mt-3 space-y-2 text-sm text-ink-muted">
+            <ul className="mt-3 space-y-2.5 text-sm font-medium text-[#FAF7EE]">
               <li>1. Join requests remain separate from confirmed seats.</li>
               <li>2. Paid plans verify payment before confirming your spot.</li>
               <li>3. No fake auth—sessions are backed by Supabase Auth.</li>
@@ -152,14 +155,14 @@ export function AuthPage() {
           </div>
         </div>
 
-        {/* Right Auth Card */}
+        {/* Right Neo-Brutalist Auth Card */}
         <div className="lg:col-span-7">
-          <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-6 sm:p-8">
-            {/* Tabs */}
+          <div className="mx-auto w-full max-w-[540px] rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[8px_8px_0px_#111111] sm:p-8">
+            {/* High-Contrast #FFE58F Segmented Switcher */}
             <div
               role="tablist"
               aria-label="Authentication mode"
-              className="grid grid-cols-2 rounded-full border border-border bg-surface p-1"
+              className="grid grid-cols-2 gap-1 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-1 shadow-[3px_3px_0px_#111111]"
             >
               <button
                 type="button"
@@ -169,10 +172,10 @@ export function AuthPage() {
                   setTab('signin');
                   setError(null);
                 }}
-                className={`rounded-full py-2 text-sm font-semibold transition-colors ${
+                className={`rounded-[4px] py-2 text-sm font-extrabold transition-colors ${
                   tab === 'signin'
-                    ? 'bg-card text-ink shadow-xs'
-                    : 'text-ink-muted hover:text-ink'
+                    ? 'bg-[#111111] text-[#FAF7EE]'
+                    : 'text-[#111111] hover:bg-[#FAF7EE]/60'
                 }`}
               >
                 Sign In
@@ -186,10 +189,10 @@ export function AuthPage() {
                   setError(null);
                   setConfirmationNotice(null);
                 }}
-                className={`rounded-full py-2 text-sm font-semibold transition-colors ${
+                className={`rounded-[4px] py-2 text-sm font-extrabold transition-colors ${
                   tab === 'signup'
-                    ? 'bg-card text-ink shadow-xs'
-                    : 'text-ink-muted hover:text-ink'
+                    ? 'bg-[#111111] text-[#FAF7EE]'
+                    : 'text-[#111111] hover:bg-[#FAF7EE]/60'
                 }`}
               >
                 Sign Up
@@ -197,14 +200,17 @@ export function AuthPage() {
             </div>
 
             {!isConfigured && (
-              <div className="mt-5 rounded-xl border border-border bg-surface/70 p-3.5 text-xs leading-relaxed text-ink-muted">
-                <p className="font-semibold text-ink">Supabase keys not configured</p>
+              <div className="mt-5 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3.5 text-xs leading-relaxed text-[#3F3B37]">
+                <p className="font-bold text-[#111111]">Supabase keys not configured</p>
                 <p className="mt-1">
-                  Add <code className="font-mono text-ink">VITE_SUPABASE_URL</code> and{' '}
-                  <code className="font-mono text-ink">VITE_SUPABASE_ANON_KEY</code> to{' '}
-                  <code className="font-mono text-ink">.env</code> to enable live sign-in. You can
-                  still preview the{' '}
-                  <Link to="/onboarding" className="font-semibold text-primary underline">
+                  Add <code className="font-mono font-bold text-[#111111]">VITE_SUPABASE_URL</code>{' '}
+                  and{' '}
+                  <code className="font-mono font-bold text-[#111111]">
+                    VITE_SUPABASE_ANON_KEY
+                  </code>{' '}
+                  to <code className="font-mono font-bold text-[#111111]">.env</code> to enable live
+                  sign-in. You can still preview the{' '}
+                  <Link to="/onboarding" className="font-bold text-[#D9452B] underline">
                     onboarding flow
                   </Link>
                   .
@@ -215,9 +221,9 @@ export function AuthPage() {
             {error && (
               <div
                 role="alert"
-                className="mt-5 flex items-start gap-2.5 rounded-xl border border-accent/40 bg-accent/10 p-3.5 text-xs leading-relaxed text-ink"
+                className="mt-5 flex items-start gap-2.5 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-3.5 text-xs font-semibold leading-relaxed text-[#111111] shadow-[3px_3px_0px_#111111]"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
                 <span>{error}</span>
               </div>
             )}
@@ -225,108 +231,121 @@ export function AuthPage() {
             {confirmationNotice && (
               <div
                 role="status"
-                className="mt-5 flex items-start gap-2.5 rounded-xl border border-primary/40 bg-primary/10 p-3.5 text-xs leading-relaxed text-ink"
+                className="mt-5 flex items-start gap-2.5 rounded-[6px] border-2 border-[#111111] bg-[#153E35] p-3.5 text-xs font-semibold leading-relaxed text-[#FAF7EE] shadow-[3px_3px_0px_#111111]"
               >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} />
+                <CheckCircle2
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE58F]"
+                  strokeWidth={2.25}
+                />
                 <span>{confirmationNotice}</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              {tab === 'signup' && (
-                <div>
-                  <label htmlFor="auth-fullname" className="block text-xs font-semibold text-ink">
-                    Full name
+              {/* Dayzi .signup__row layout: full-width Email on top, 2-col Full Name + Password below on Sign Up */}
+              <div
+                className={
+                  tab === 'signup' ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : 'space-y-4'
+                }
+              >
+                <div className={tab === 'signup' ? 'sm:col-span-2' : ''}>
+                  <label htmlFor="auth-email" className="block text-xs font-bold text-[#111111]">
+                    Email address
                   </label>
                   <div className="relative mt-1.5">
-                    <User
-                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                      strokeWidth={1.75}
+                    <Mail
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F3B37]"
+                      strokeWidth={2.25}
                     />
                     <input
-                      id="auth-fullname"
-                      type="text"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Aarav Kulkarni"
-                      autoComplete="name"
-                      className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                      id="auth-email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      className={`${inputClassName} pl-10 pr-3.5`}
                     />
                   </div>
                 </div>
-              )}
 
-              <div>
-                <label htmlFor="auth-email" className="block text-xs font-semibold text-ink">
-                  Email address
-                </label>
-                <div className="relative mt-1.5">
-                  <Mail
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                    strokeWidth={1.75}
-                  />
-                  <input
-                    id="auth-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
-                  />
-                </div>
-              </div>
+                {tab === 'signup' && (
+                  <div>
+                    <label
+                      htmlFor="auth-fullname"
+                      className="block text-xs font-bold text-[#111111]"
+                    >
+                      Full name
+                    </label>
+                    <div className="relative mt-1.5">
+                      <User
+                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F3B37]"
+                        strokeWidth={2.25}
+                      />
+                      <input
+                        id="auth-fullname"
+                        type="text"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Aarav Kulkarni"
+                        autoComplete="name"
+                        className={`${inputClassName} pl-10 pr-3.5`}
+                      />
+                    </div>
+                  </div>
+                )}
 
-              <div>
-                <label htmlFor="auth-password" className="block text-xs font-semibold text-ink">
-                  Password
-                </label>
-                <div className="relative mt-1.5">
-                  <Lock
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                    strokeWidth={1.75}
-                  />
-                  <input
-                    id="auth-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    autoComplete={tab === 'signin' ? 'current-password' : 'new-password'}
-                    className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-11 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    title={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-muted transition-colors hover:text-ink"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" strokeWidth={1.75} />
-                    ) : (
-                      <Eye className="h-4 w-4" strokeWidth={1.75} />
-                    )}
-                  </button>
+                <div>
+                  <label htmlFor="auth-password" className="block text-xs font-bold text-[#111111]">
+                    Password
+                  </label>
+                  <div className="relative mt-1.5">
+                    <Lock
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#3F3B37]"
+                      strokeWidth={2.25}
+                    />
+                    <input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      autoComplete={tab === 'signin' ? 'current-password' : 'new-password'}
+                      className={`${inputClassName} pl-10 pr-11`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[4px] p-1 text-[#3F3B37] transition-colors hover:text-[#111111]"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" strokeWidth={2.25} />
+                      ) : (
+                        <Eye className="h-4 w-4" strokeWidth={2.25} />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {tab === 'signup' && (
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-canvas p-3 text-xs text-ink-muted">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3 text-xs font-medium text-[#3F3B37]">
                   <input
                     type="checkbox"
                     checked={acceptedTerms}
                     onChange={(e) => setAcceptedTerms(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-[var(--pm-primary)]"
+                    className="mt-0.5 h-4 w-4 accent-[#153E35]"
                   />
                   <span>
                     I agree to the{' '}
                     <button
                       type="button"
                       onClick={() => setTermsOpen(true)}
-                      className="font-semibold text-primary underline"
+                      className="font-bold text-[#111111] underline decoration-[#D9452B] decoration-2 underline-offset-2"
                     >
                       Terms &amp; Conditions and Privacy Policy
                     </button>
@@ -338,7 +357,7 @@ export function AuthPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+                className="brutal-btn inline-flex w-full items-center justify-center gap-2 rounded-[6px] bg-[#D9452B] px-5 py-3 text-sm font-bold text-[#FFFFFF] disabled:opacity-60"
               >
                 {submitting ? (
                   <>
@@ -348,23 +367,25 @@ export function AuthPage() {
                 ) : (
                   <>
                     <span>{tab === 'signin' ? 'Sign in' : 'Create account'}</span>
-                    <ArrowRight className="h-4 w-4" strokeWidth={2} />
+                    <ArrowRight className="h-4 w-4" strokeWidth={2.5} />
                   </>
                 )}
               </button>
             </form>
 
             <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-border" />
-              <span className="font-mono text-[11px] uppercase text-ink-muted">or</span>
-              <div className="h-px flex-1 bg-border" />
+              <div className="h-[2px] flex-1 bg-[#111111]" />
+              <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#3F3B37]">
+                or
+              </span>
+              <div className="h-[2px] flex-1 bg-[#111111]" />
             </div>
 
             <button
               type="button"
               disabled={googleBusy}
               onClick={handleGoogle}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border bg-canvas px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface disabled:opacity-60"
+              className="brutal-btn inline-flex w-full items-center justify-center gap-2 rounded-[6px] bg-[#FFFFFF] px-5 py-3 text-sm font-bold text-[#111111] disabled:opacity-60"
             >
               {googleBusy && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Continue with Google</span>

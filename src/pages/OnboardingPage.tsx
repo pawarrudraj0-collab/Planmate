@@ -15,6 +15,7 @@ import {
   MapPin,
   Mountain,
   Palette,
+  X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -39,6 +40,8 @@ const CITY_AREAS: Record<string, string[]> = {
   Pune: ['Koregaon Park', 'Kothrud', 'Baner', 'Viman Nagar'],
   Hyderabad: ['Jubilee Hills', 'Banjara Hills', 'Gachibowli', 'Kondapur'],
 };
+
+const MIN_INTERESTS = 2;
 
 export function OnboardingPage() {
   const navigate = useNavigate();
@@ -87,8 +90,8 @@ export function OnboardingPage() {
   if (authLoading || (isConfigured && !user)) {
     return (
       <section className="mx-auto max-w-3xl px-4 py-20 text-center sm:px-6 lg:px-8">
-        <div className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-5 py-3 text-sm text-ink-muted">
-          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+        <div className="inline-flex items-center gap-2.5 rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] px-5 py-3 text-sm font-bold text-[#111111] shadow-[4px_4px_0px_#111111]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#D9452B]" />
           <span>{authLoading ? 'Loading your profile…' : 'Redirecting to sign in…'}</span>
         </div>
       </section>
@@ -108,7 +111,9 @@ export function OnboardingPage() {
     setLocationNote(null);
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setLocationNote('Geolocation is not supported by your browser. Enter your city and area manually.');
+      setLocationNote(
+        'Geolocation is not supported by your browser. Enter your city and area manually.'
+      );
       return;
     }
 
@@ -129,7 +134,9 @@ export function OnboardingPage() {
               : 'Coordinates captured. Please confirm your city and area below.'
           );
         } catch {
-          setLocationNote('Coordinates captured, but reverse lookup failed. Please enter your city and area manually.');
+          setLocationNote(
+            'Coordinates captured, but reverse lookup failed. Please enter your city and area manually.'
+          );
         } finally {
           setLocating(false);
         }
@@ -164,8 +171,10 @@ export function OnboardingPage() {
     }
 
     if (step === 2) {
-      if (interests.length === 0) {
-        setError('Select at least one category so we can tailor your Activity-first feed.');
+      if (interests.length < MIN_INTERESTS) {
+        setError(
+          `Pick at least ${MIN_INTERESTS} interests so we can tailor your Activity-first feed.`
+        );
         return;
       }
       setStep(3);
@@ -213,61 +222,73 @@ export function OnboardingPage() {
   };
 
   const suggestedAreas = CITY_AREAS[city] ?? [];
+  const remainingInterests = Math.max(0, MIN_INTERESTS - interests.length);
+  const inputClassName =
+    'w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 transition-all focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:shadow-[0_0_0_3px_rgba(217,69,43,0.22)] focus:outline-none';
 
   return (
-    <section className="mx-auto max-w-3xl px-4 py-12 sm:px-6 md:py-16 lg:px-8">
-      {/* Step Header */}
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-wider text-accent">
-            Onboarding · Step 0{step} of 03
-          </p>
-          <h1 className="mt-2 font-serif text-3xl tracking-tight text-ink sm:text-4xl">
-            {step === 1 && 'Introduce yourself'}
-            {step === 2 && 'Pick your activity interests'}
-            {step === 3 && 'Where do you usually make plans?'}
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-1.5">
+    <section className="mx-auto max-w-[780px] px-4 py-12 sm:px-6 md:py-16">
+      {/* Dayzi-Style Segmented Progress Header */}
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-2" aria-label={`Onboarding step ${step} of 3`}>
           {[1, 2, 3].map((num) => (
-            <span
+            <div
               key={num}
-              className={`h-2 rounded-full transition-all ${
-                num === step
-                  ? 'w-8 bg-primary'
-                  : num < step
-                    ? 'w-2 bg-primary/50'
-                    : 'w-2 bg-border'
+              className={`h-2.5 rounded-[3px] border-2 border-[#111111] transition-colors ${
+                num < step
+                  ? 'bg-[#153E35]'
+                  : num === step
+                    ? 'bg-[#D9452B]'
+                    : 'bg-[#FFFFFF]'
               }`}
             />
           ))}
         </div>
+
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-[#D9452B]">
+              0{step} OF 03
+            </p>
+            <h1 className="mt-1.5 text-[clamp(1.85rem,4vw,2.75rem)] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#111111]">
+              {step === 1 && 'Introduce yourself.'}
+              {step === 2 && 'Pick your activity vibes.'}
+              {step === 3 && 'Where do you make plans?'}
+            </h1>
+          </div>
+
+          <span className="rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-3 py-1 font-mono text-xs font-bold text-[#111111] shadow-[3px_3px_0px_#111111]">
+            {step === 2
+              ? `${interests.length}/${APPROVED_CATEGORIES.length} selected`
+              : `Step 0${step} / 03`}
+          </span>
+        </div>
       </div>
 
       {!isConfigured && (
-        <div className="mt-6 rounded-xl border border-border bg-surface/70 p-4 text-xs text-ink-muted">
-          <strong className="text-ink">Preview Note:</strong> You can step through all 3 onboarding
-          stages now. Saving to Supabase requires <code className="font-mono">.env</code> keys and
-          an active session.
+        <div className="mt-6 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-4 text-xs font-medium text-[#111111] shadow-[3px_3px_0px_#111111]">
+          <strong>Preview Note:</strong> You can step through all 3 onboarding stages now. Saving
+          to Supabase requires <code className="font-mono font-bold">.env</code> keys and an active
+          session.
         </div>
       )}
 
       {error && (
         <div
           role="alert"
-          className="mt-6 flex items-start gap-2.5 rounded-xl border border-accent/40 bg-accent/10 p-3.5 text-xs text-ink"
+          className="mt-6 flex items-start gap-2.5 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-3.5 text-xs font-semibold text-[#111111] shadow-[3px_3px_0px_#111111]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
           <span>{error}</span>
         </div>
       )}
 
-      <div className="mt-6 rounded-2xl border border-border bg-card p-6 sm:p-8">
+      {/* Main Neo-Brutalist Card */}
+      <div className="mt-6 rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[8px_8px_0px_#111111] sm:p-8">
         {step === 1 && (
           <div className="space-y-5">
             <div>
-              <label htmlFor="ob-fullname" className="block text-xs font-semibold text-ink">
+              <label htmlFor="ob-fullname" className="block text-xs font-bold text-[#111111]">
                 Display name
               </label>
               <input
@@ -276,16 +297,16 @@ export function OnboardingPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g. Rohan Deshmukh"
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5`}
               />
             </div>
 
             <div>
-              <label htmlFor="ob-username" className="block text-xs font-semibold text-ink">
+              <label htmlFor="ob-username" className="block text-xs font-bold text-[#111111]">
                 Username
               </label>
               <div className="relative mt-1.5">
-                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm text-ink-muted">
+                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-[#3F3B37]">
                   @
                 </span>
                 <input
@@ -299,19 +320,17 @@ export function OnboardingPage() {
                   onBlur={() => setUsernameTouched(true)}
                   placeholder="rohan_d"
                   aria-invalid={Boolean(usernameError)}
-                  className={`w-full rounded-xl border bg-canvas py-2.5 pl-8 pr-3.5 font-mono text-sm text-ink placeholder:text-ink-muted/60 focus:outline-none ${
-                    usernameError
-                      ? 'border-accent focus:border-accent'
-                      : 'border-border focus:border-primary'
+                  className={`${inputClassName} pl-8 font-mono ${
+                    usernameError ? 'border-[#D9452B]' : ''
                   }`}
                 />
               </div>
               {usernameError ? (
-                <p role="alert" className="mt-1.5 text-xs text-accent">
+                <p role="alert" className="mt-1.5 font-mono text-xs font-bold text-[#D9452B]">
                   {usernameError}
                 </p>
               ) : (
-                <p className="mt-1 text-[11px] text-ink-muted">
+                <p className="mt-1.5 text-[11px] font-medium text-[#3F3B37]">
                   3–24 characters using letters, numbers, and underscores only (no spaces or special
                   characters).
                 </p>
@@ -320,32 +339,34 @@ export function OnboardingPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="ob-dob" className="block text-xs font-semibold text-ink">
-                  Date of birth <span className="font-normal text-ink-muted">(optional, for 18+/21+ plans)</span>
+                <label htmlFor="ob-dob" className="block text-xs font-bold text-[#111111]">
+                  Date of birth{' '}
+                  <span className="font-medium text-[#3F3B37]">(optional, 18+/21+ plans)</span>
                 </label>
                 <div className="relative mt-1.5">
                   <Calendar
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                    strokeWidth={1.75}
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#D9452B]"
+                    strokeWidth={2.25}
                   />
                   <input
                     id="ob-dob"
                     type="date"
                     value={dateOfBirth}
                     onChange={(e) => setDateOfBirth(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-3.5 font-mono text-sm text-ink focus:border-primary focus:outline-none"
+                    className={`${inputClassName} pl-10 font-mono`}
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="ob-occupation" className="block text-xs font-semibold text-ink">
-                  College or Occupation <span className="font-normal text-ink-muted">(optional)</span>
+                <label htmlFor="ob-occupation" className="block text-xs font-bold text-[#111111]">
+                  College or Occupation{' '}
+                  <span className="font-medium text-[#3F3B37]">(optional)</span>
                 </label>
                 <div className="relative mt-1.5">
                   <Briefcase
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                    strokeWidth={1.75}
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#153E35]"
+                    strokeWidth={2.25}
                   />
                   <input
                     id="ob-occupation"
@@ -353,15 +374,15 @@ export function OnboardingPage() {
                     value={occupationOrCollege}
                     onChange={(e) => setOccupationOrCollege(e.target.value)}
                     placeholder="e.g. IIT Bombay · Product Designer"
-                    className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                    className={`${inputClassName} pl-10`}
                   />
                 </div>
               </div>
             </div>
 
             <div>
-              <label htmlFor="ob-bio" className="block text-xs font-semibold text-ink">
-                Short bio <span className="font-normal text-ink-muted">(optional)</span>
+              <label htmlFor="ob-bio" className="block text-xs font-bold text-[#111111]">
+                Short bio <span className="font-medium text-[#3F3B37]">(optional)</span>
               </label>
               <textarea
                 id="ob-bio"
@@ -369,7 +390,7 @@ export function OnboardingPage() {
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 placeholder="Weekend trail runner, TypeScript builder, and occasional ceramicist."
-                className="mt-1.5 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-1.5`}
               />
             </div>
           </div>
@@ -377,11 +398,38 @@ export function OnboardingPage() {
 
         {step === 2 && (
           <div>
-            <p className="text-sm text-ink-muted">
-              Choose one or more of PlanMate&apos;s five approved categories. You can always browse
-              all categories in Discover.
+            <p className="text-sm font-medium text-[#3F3B37]">
+              Pick at least {MIN_INTERESTS} of PlanMate&apos;s five approved categories to tailor
+              your feed. You can always browse all categories in Discover.
             </p>
 
+            {/* Dayzi Step 01 Pattern: Selected Pills Tray at Top with × Dismiss */}
+            {interests.length > 0 && (
+              <div className="mt-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#3F3B37]">
+                  SELECTED VIBES
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {interests.map((cat, idx) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => toggleInterest(cat)}
+                      className={`inline-flex items-center gap-1.5 rounded-[5px] border-2 border-[#111111] px-3 py-1.5 text-xs font-bold shadow-[3px_3px_0px_#111111] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 ${
+                        idx % 2 === 0
+                          ? 'bg-[#153E35] text-[#FAF7EE]'
+                          : 'bg-[#D9452B] text-[#FFFFFF]'
+                      }`}
+                    >
+                      <span>{cat}</span>
+                      <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Selectable Category Cards */}
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {APPROVED_CATEGORIES.map((cat) => {
                 const Icon = CATEGORY_ICONS[cat.id];
@@ -392,28 +440,28 @@ export function OnboardingPage() {
                     type="button"
                     onClick={() => toggleInterest(cat.id)}
                     aria-pressed={selected}
-                    className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-colors ${
+                    className={`flex items-start gap-3 rounded-[6px] border-2 border-[#111111] p-4 text-left transition-all duration-150 ${
                       selected
-                        ? 'border-primary bg-primary/10 text-ink'
-                        : 'border-border bg-canvas text-ink hover:bg-surface'
+                        ? 'bg-[#FFE58F] text-[#111111] shadow-[4px_4px_0px_#111111]'
+                        : 'bg-[#FAF7EE] text-[#111111] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#FFFFFF] hover:shadow-[3px_3px_0px_#111111]'
                     }`}
                   >
                     <span
-                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
+                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border-2 border-[#111111] ${
                         selected
-                          ? 'border-primary bg-primary text-primary-ink'
-                          : 'border-border bg-card text-accent'
+                          ? 'bg-[#153E35] text-[#FAF7EE]'
+                          : 'bg-[#FFFFFF] text-[#D9452B]'
                       }`}
                     >
                       {selected ? (
-                        <Check className="h-4 w-4" strokeWidth={2.25} />
+                        <Check className="h-4 w-4" strokeWidth={2.5} />
                       ) : (
-                        <Icon className="h-4 w-4" strokeWidth={1.75} />
+                        <Icon className="h-4 w-4" strokeWidth={2} />
                       )}
                     </span>
                     <div>
-                      <p className="text-sm font-semibold text-ink">{cat.id}</p>
-                      <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                      <p className="text-sm font-extrabold text-[#111111]">{cat.id}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#3F3B37]">
                         {cat.description}
                       </p>
                     </div>
@@ -421,15 +469,25 @@ export function OnboardingPage() {
                 );
               })}
             </div>
+
+            {/* Dayzi-style live quota helper */}
+            <p className="mt-5 font-mono text-xs font-bold uppercase tracking-wider text-[#3F3B37]">
+              {remainingInterests > 0
+                ? `Pick at least ${MIN_INTERESTS} interests to continue (${remainingInterests} more needed)`
+                : `Ready to continue · ${interests.length} selected`}
+            </p>
           </div>
         )}
 
         {step === 3 && (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/65 p-4">
+            {/* Tactile #FFE58F GPS Action Card */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-4 shadow-[4px_4px_0px_#111111]">
               <div>
-                <p className="text-xs font-semibold text-ink">Auto-fill from GPS</p>
-                <p className="text-[11px] text-ink-muted">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#111111]">
+                  Auto-fill from GPS
+                </p>
+                <p className="mt-0.5 text-xs font-medium text-[#3F3B37]">
                   Uses browser location + OpenStreetMap Nominatim to prefill your city &amp; area.
                 </p>
               </div>
@@ -437,25 +495,25 @@ export function OnboardingPage() {
                 type="button"
                 disabled={locating}
                 onClick={handleDetectLocation}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface disabled:opacity-60"
+                className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111] disabled:opacity-60"
               >
                 {locating ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#153E35]" />
                 ) : (
-                  <LocateFixed className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
+                  <LocateFixed className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
                 )}
                 {locating ? 'Detecting…' : 'Detect My Location'}
               </button>
             </div>
 
             {locationNote && (
-              <p className="rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-xs text-ink-muted">
+              <p className="rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-xs font-semibold text-[#111111]">
                 {locationNote}
               </p>
             )}
 
             <div>
-              <label htmlFor="ob-city" className="block text-xs font-semibold text-ink">
+              <label htmlFor="ob-city" className="block text-xs font-bold text-[#111111]">
                 City
               </label>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -467,10 +525,10 @@ export function OnboardingPage() {
                       setCity(c);
                       setArea('');
                     }}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    className={`rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold transition-all ${
                       city === c
-                        ? 'border-primary bg-primary text-primary-ink'
-                        : 'border-border bg-canvas text-ink hover:bg-surface'
+                        ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
+                        : 'bg-[#FAF7EE] text-[#111111] hover:bg-[#FFE58F]'
                     }`}
                   >
                     {c}
@@ -479,8 +537,8 @@ export function OnboardingPage() {
               </div>
               <div className="relative mt-3">
                 <MapPin
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                  strokeWidth={1.75}
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#D9452B]"
+                  strokeWidth={2.25}
                 />
                 <input
                   id="ob-city"
@@ -488,14 +546,14 @@ export function OnboardingPage() {
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Enter your city"
-                  className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                  className={`${inputClassName} pl-10`}
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="ob-area" className="block text-xs font-semibold text-ink">
-                Neighborhood / Area <span className="font-normal text-ink-muted">(optional)</span>
+              <label htmlFor="ob-area" className="block text-xs font-bold text-[#111111]">
+                Neighborhood / Area <span className="font-medium text-[#3F3B37]">(optional)</span>
               </label>
 
               {suggestedAreas.length > 0 && (
@@ -505,10 +563,10 @@ export function OnboardingPage() {
                       key={a}
                       type="button"
                       onClick={() => setArea(a)}
-                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      className={`rounded-[5px] border-2 border-[#111111] px-3 py-1 text-xs font-bold transition-all ${
                         area === a
-                          ? 'border-accent bg-accent/15 text-ink'
-                          : 'border-border bg-canvas text-ink-muted hover:text-ink'
+                          ? 'bg-[#FFE58F] text-[#111111] shadow-[2px_2px_0px_#111111]'
+                          : 'bg-[#FAF7EE] text-[#3F3B37] hover:bg-[#FFFFFF] hover:text-[#111111]'
                       }`}
                     >
                       {a}
@@ -523,14 +581,14 @@ export function OnboardingPage() {
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
                 placeholder="e.g. Bandra, Vasai-Virar, Powai..."
-                className="mt-3 w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                className={`${inputClassName} mt-3`}
               />
             </div>
           </div>
         )}
 
         {/* Navigation Footer */}
-        <div className="mt-8 flex items-center justify-between border-t border-border pt-6">
+        <div className="mt-8 flex items-center justify-between border-t-2 border-[#111111] pt-6">
           {step > 1 ? (
             <button
               type="button"
@@ -538,9 +596,9 @@ export function OnboardingPage() {
                 setError(null);
                 setStep((prev) => (prev === 3 ? 2 : 1));
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface"
+              className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-4 py-2.5 text-sm font-bold text-[#111111]"
             >
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+              <ArrowLeft className="h-4 w-4" strokeWidth={2.25} />
               Back
             </button>
           ) : (
@@ -551,17 +609,17 @@ export function OnboardingPage() {
             <button
               type="button"
               onClick={handleNext}
-              className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90"
+              className="brutal-btn inline-flex items-center gap-2 rounded-[6px] bg-[#D9452B] px-6 py-2.5 text-sm font-bold text-[#FFFFFF]"
             >
               Continue
-              <ArrowRight className="h-4 w-4" strokeWidth={2} />
+              <ArrowRight className="h-4 w-4" strokeWidth={2.5} />
             </button>
           ) : (
             <button
               type="button"
               disabled={saving}
               onClick={handleFinish}
-              className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="brutal-btn inline-flex items-center gap-2 rounded-[6px] bg-[#153E35] px-6 py-2.5 text-sm font-bold text-[#FAF7EE] disabled:opacity-60"
             >
               {saving ? (
                 <>
@@ -571,7 +629,7 @@ export function OnboardingPage() {
               ) : (
                 <>
                   <span>Complete setup</span>
-                  <Check className="h-4 w-4" strokeWidth={2} />
+                  <Check className="h-4 w-4" strokeWidth={2.5} />
                 </>
               )}
             </button>
