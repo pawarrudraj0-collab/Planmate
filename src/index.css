@@ -1,39 +1,29 @@
 @import "tailwindcss";
 
 :root {
-  --pm-canvas: #F7F5F0;
-  --pm-surface: #EFECE6;
-  --pm-card: #FFFFFF;
-  --pm-border: #E2DDD3;
-  --pm-ink: #1C1B18;
-  --pm-ink-muted: #66625A;
-  --pm-primary: #153E35;
-  --pm-primary-ink: #FFFFFF;
-  --pm-accent: #C85A32;
-}
+  /* Canonical Neo-Brutalism Design Tokens (sole theme) */
+  --bg-canvas: #FAF7EE;
+  --bg-surface: #FFFFFF;
+  --bg-accent-yellow: #FFE58F;
+  --bg-emerald: #153E35;
+  --accent-cta: #D9452B;
+  --ink: #111111;
+  --ink-muted: #3F3B37;
+  --border-ink: 2px solid #111111;
+  --shadow-brutal: 4px 4px 0px #111111;
+  --shadow-brutal-lg: 6px 6px 0px #111111;
+  --ease-dayzi: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-[data-theme="dark"] {
-  --pm-canvas: #181614;
-  --pm-surface: #282420;
-  --pm-card: #221F1C;
-  --pm-border: #332F2A;
-  --pm-ink: #F2EFE9;
-  --pm-ink-muted: #A39D93;
-  --pm-primary: #8FC4B4;
-  --pm-primary-ink: #181614;
-  --pm-accent: #D9734E;
-}
-
-[data-theme="neo-brutal"] {
-  --pm-canvas: #FAF7EE;
-  --pm-surface: #FFE58F;
-  --pm-card: #FFFFFF;
-  --pm-border: #111111;
-  --pm-ink: #111111;
-  --pm-ink-muted: #3A3832;
-  --pm-primary: #0F6B56;
+  /* Shared Tailwind Theme Bindings */
+  --pm-canvas: var(--bg-canvas);
+  --pm-surface: var(--bg-accent-yellow);
+  --pm-card: var(--bg-surface);
+  --pm-border: var(--ink);
+  --pm-ink: var(--ink);
+  --pm-ink-muted: var(--ink-muted);
+  --pm-primary: var(--bg-emerald);
   --pm-primary-ink: #FFFFFF;
-  --pm-accent: #E85D2A;
+  --pm-accent: var(--accent-cta);
 }
 
 @theme {
@@ -54,8 +44,8 @@
 
 @layer base {
   html {
-    background-color: var(--pm-canvas);
-    color: var(--pm-ink);
+    background-color: var(--bg-canvas);
+    color: var(--ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -64,58 +54,173 @@
 
   body {
     margin: 0;
-    background-color: var(--pm-canvas);
-    color: var(--pm-ink);
-    transition: background-color 220ms ease, color 220ms ease;
+    background-color: var(--bg-canvas);
+    color: var(--ink);
+    overflow-x: hidden;
   }
 
   ::selection {
-    background-color: color-mix(in srgb, var(--pm-accent) 22%, transparent);
-    color: var(--pm-ink);
+    background-color: var(--bg-accent-yellow);
+    color: var(--ink);
   }
 }
 
-/* Scoped Neo-Brutalism surface, border & offset-shadow overrides */
-[data-theme="neo-brutal"] header {
+/* ==========================================================================
+   Dayzi-Inspired Lightweight Motion Utilities
+   ========================================================================== */
+
+.reveal {
+  opacity: 0;
+  translate: 0 26px;
+  transition: opacity 0.8s var(--ease-dayzi), translate 0.8s var(--ease-dayzi);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.delay-1 {
+  transition-delay: 80ms;
+}
+
+.delay-2 {
+  transition-delay: 160ms;
+}
+
+.delay-3 {
+  transition-delay: 240ms;
+}
+
+@keyframes ticker-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes emblem-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: ticker-scroll 60s linear infinite;
+}
+
+.ticker:hover .ticker-track,
+.ticker:focus-within .ticker-track {
+  animation-play-state: paused;
+}
+
+.emblem-spin {
+  animation: emblem-spin 24s linear infinite;
+}
+
+/* ==========================================================================
+   Tactile Neo-Brutalist Interactive Primitives
+   ========================================================================== */
+
+.brutal-btn {
+  border: var(--border-ink);
+  box-shadow: var(--shadow-brutal);
+  transition:
+    transform 160ms var(--ease-dayzi),
+    box-shadow 160ms var(--ease-dayzi),
+    background-color 160ms var(--ease-dayzi),
+    color 160ms var(--ease-dayzi);
+}
+
+.brutal-btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: var(--shadow-brutal-lg);
+}
+
+.brutal-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px #111111;
+}
+
+.brutal-card {
+  background-color: var(--bg-surface);
+  border: var(--border-ink);
+  box-shadow: var(--shadow-brutal);
+  transition:
+    transform 180ms var(--ease-dayzi),
+    box-shadow 180ms var(--ease-dayzi);
+}
+
+.brutal-card-interactive:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: var(--shadow-brutal-lg);
+}
+
+/* ==========================================================================
+   App-Wide Neo-Brutalism Baseline Surfaces (All Inner Routes Inherit)
+   ========================================================================== */
+
+header {
   border-bottom: 2px solid #111111;
 }
 
-[data-theme="neo-brutal"] footer {
+footer {
   border-top: 2px solid #111111;
 }
 
-[data-theme="neo-brutal"] .bg-card.border,
-[data-theme="neo-brutal"] article.bg-card,
-[data-theme="neo-brutal"] [role="dialog"] > div,
-[data-theme="neo-brutal"] [role="region"].bg-card {
+.bg-card.border,
+article.bg-card,
+[role="dialog"] > div,
+[role="region"].bg-card {
   border: 2px solid #111111;
-  box-shadow: 4px 4px 0px #111111;
+  box-shadow: var(--shadow-brutal);
   border-radius: 10px;
 }
 
-[data-theme="neo-brutal"] input,
-[data-theme="neo-brutal"] select,
-[data-theme="neo-brutal"] textarea {
+input,
+select,
+textarea {
   border-width: 2px;
   border-color: #111111;
   border-radius: 8px;
 }
 
-[data-theme="neo-brutal"] a.bg-primary,
-[data-theme="neo-brutal"] button.bg-primary {
+a.bg-primary,
+button.bg-primary {
   border: 2px solid #111111;
   box-shadow: 3px 3px 0px #111111;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  transition: transform 140ms var(--ease-dayzi), box-shadow 140ms var(--ease-dayzi);
 }
 
-[data-theme="neo-brutal"] a.bg-primary:hover,
-[data-theme="neo-brutal"] button.bg-primary:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0px #111111;
+a.bg-primary:hover,
+button.bg-primary:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0px #111111;
 }
 
-[data-theme="neo-brutal"] a.bg-primary:active,
-[data-theme="neo-brutal"] button.bg-primary:active {
+a.bg-primary:active,
+button.bg-primary:active {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0px #111111;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    translate: 0 0;
+    transition: none;
+  }
+
+  .ticker-track,
+  .emblem-spin {
+    animation: none !important;
+  }
+
+  .brutal-btn,
+  .brutal-card,
+  a.bg-primary,
+  button.bg-primary {
+    transition: none !important;
+  }
 }
