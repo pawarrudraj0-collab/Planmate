@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { APPROVED_CATEGORIES } from '../data/samplePlans';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { TermsModal } from './TermsModal';
 
 export function Footer() {
+  const [termsOpen, setTermsOpen] = useState<'terms' | 'privacy' | null>(null);
+
   return (
     <footer className="border-t border-border bg-surface/60">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -20,6 +24,22 @@ export function Footer() {
                 ? 'Live Supabase backend connected · INR (₹) ticketing'
                 : 'Local Preview Mode · Configure .env for live Supabase'}
             </p>
+            <div className="mt-4 flex flex-wrap gap-4 text-xs">
+              <button
+                type="button"
+                onClick={() => setTermsOpen('terms')}
+                className="font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+              >
+                Terms &amp; Conditions
+              </button>
+              <button
+                type="button"
+                onClick={() => setTermsOpen('privacy')}
+                className="font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+              >
+                Privacy Policy
+              </button>
+            </div>
           </div>
 
           <div className="md:col-span-4">
@@ -74,6 +94,12 @@ export function Footer() {
           </div>
         </div>
       </div>
+
+      <TermsModal
+        isOpen={termsOpen !== null}
+        onClose={() => setTermsOpen(null)}
+        initialTab={termsOpen ?? 'terms'}
+      />
     </footer>
   );
 }

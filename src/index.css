@@ -24,6 +24,18 @@
   --pm-accent: #D9734E;
 }
 
+[data-theme="neo-brutal"] {
+  --pm-canvas: #FAF7EE;
+  --pm-surface: #FFE58F;
+  --pm-card: #FFFFFF;
+  --pm-border: #111111;
+  --pm-ink: #111111;
+  --pm-ink-muted: #3A3832;
+  --pm-primary: #0F6B56;
+  --pm-primary-ink: #FFFFFF;
+  --pm-accent: #E85D2A;
+}
+
 @theme {
   --font-serif: "Instrument Serif", Georgia, Cambria, serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -61,4 +73,49 @@
     background-color: color-mix(in srgb, var(--pm-accent) 22%, transparent);
     color: var(--pm-ink);
   }
+}
+
+/* Scoped Neo-Brutalism surface, border & offset-shadow overrides */
+[data-theme="neo-brutal"] header {
+  border-bottom: 2px solid #111111;
+}
+
+[data-theme="neo-brutal"] footer {
+  border-top: 2px solid #111111;
+}
+
+[data-theme="neo-brutal"] .bg-card.border,
+[data-theme="neo-brutal"] article.bg-card,
+[data-theme="neo-brutal"] [role="dialog"] > div,
+[data-theme="neo-brutal"] [role="region"].bg-card {
+  border: 2px solid #111111;
+  box-shadow: 4px 4px 0px #111111;
+  border-radius: 10px;
+}
+
+[data-theme="neo-brutal"] input,
+[data-theme="neo-brutal"] select,
+[data-theme="neo-brutal"] textarea {
+  border-width: 2px;
+  border-color: #111111;
+  border-radius: 8px;
+}
+
+[data-theme="neo-brutal"] a.bg-primary,
+[data-theme="neo-brutal"] button.bg-primary {
+  border: 2px solid #111111;
+  box-shadow: 3px 3px 0px #111111;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+[data-theme="neo-brutal"] a.bg-primary:hover,
+[data-theme="neo-brutal"] button.bg-primary:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px #111111;
+}
+
+[data-theme="neo-brutal"] a.bg-primary:active,
+[data-theme="neo-brutal"] button.bg-primary:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #111111;
 }

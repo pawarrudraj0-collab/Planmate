@@ -1,6 +1,26 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { cancelOrLeavePlan } from './plansService';
-import type { Payment, Plan, Report } from '../types/planmate';
+import { cancelOrLeavePlan, type HostProfileSummary } from './plansService';
+import type { Payment, Plan, Profile, Report } from '../types/planmate';
+
+export interface AdminUserActivity {
+  id: string;
+  full_name: string | null;
+  username: string | null;
+  email: string | null;
+  city: string | null;
+  area: string | null;
+  role: 'member' | 'admin';
+  created_at: string;
+  events_hosted_count: number;
+  events_participated_count: number;
+  pending_requests_count: number;
+  profile_summary?: HostProfileSummary;
+}
+
+export interface AdminPlanOverview extends Plan {
+  host_name: string;
+  occupied_seats: number;
+}
 
 export interface AdminReportItem extends Report {
   reporter_name: string;
@@ -123,9 +143,112 @@ export async function submitReport(input: {
   return { error: null };
 }
 
+export async function fetchAdminUserDirectory(): Promise<AdminUserActivity[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    return [
+      {
+        id: 'preview-host-1',
+        full_name: 'Nadia Okafor',
+        username: 'nadia_runs',
+        email: 'nadia@planmate.local',
+        city: 'Mumbai',
+        area: 'Bandra',
+        role: 'member',
+        created_at: '2026-01-15T08:00:00Z',
+        events_hosted_count: 14,
+        events_participated_count: 22,
+        pending_requests_count: 0,
+      },
+      {
+        id: 'preview-host-2',
+        full_name: 'Arjun Mehta',
+        username: 'arjun_systems',
+        email: 'arjun@planmate.local',
+        city: 'Mumbai',
+        area: 'Powai',
+        role: 'admin',
+        created_at: '2026-02-02T10:00:00Z',
+        events_hosted_count: 9,
+        events_participated_count: 17,
+        pending_requests_count: 1,
+      },
+      {
+        id: 'preview-host-4',
+        full_name: 'Rohan Deshmukh',
+        username: 'rohan_treks',
+        email: 'rohan@planmate.local',
+        city: 'Mumbai',
+        area: 'Vasai-Virar',
+        role: 'member',
+        created_at: '2025-12-10T09:00:00Z',
+        events_hosted_count: 18,
+        events_participated_count: 29,
+        pending_requests_count: 0,
+      },
+    ];
+  }
+
+  // Prefer the authoritative SECURITY DEFINER RPC from 007_admin_users_view.sql
+  const { data: rpcRows, error: rpcErr } = await supabase.rpc('get_admin_user_stats');
+  if (!rpcErr && Array.isArray(rpcRows)) {
+    return (rpcRows as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id),
+      full_name: (row.full_name as string | null) ?? null,
+      username: (row.username as string | null) ?? null,
+      email: (row.email as string | null) ?? null,
+      city: (row.city as string | null) ?? null,
+      area: (row.area as string | null) ?? null,
+      role: row.role === 'admin' ? 'admin' : 'member',
+      created_at: String(row.created_at),
+      events_hosted_count: Number(row.events_hosted_count ?? 0),
+      events_participated_count: Number(row.events_participated_count ?? 0),
+      pending_requests_count: Number(row.pending_requests_count ?? 0),
+    }));
+  }
+
+  // Graceful fallback if 007_admin_users_view.sql hasn't been applied yet
+  const [{ data: profilesData }, { data: plansData }, { data: partData }] = await Promise.all([
+    supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+    supabase.from('plans').select('host_id, status'),
+    supabase.from('plan_participants').select('user_id, role, status'),
+  ]);
+
+  const hostedMap = new Map<string, number>();
+  for (const p of (plansData as Array<{ host_id: string; status: string }> | null) ?? []) {
+    if (p.status !== 'cancelled') {
+      hostedMap.set(p.host_id, (hostedMap.get(p.host_id) ?? 0) + 1);
+    }
+  }
+
+  const confirmedMap = new Map<string, number>();
+  const pendingMap = new Map<string, number>();
+  for (const pp of (partData as Array<{ user_id: string; role: string; status: string }> | null) ?? []) {
+    if (pp.role === 'guest' && pp.status === 'confirmed') {
+      confirmedMap.set(pp.user_id, (confirmedMap.get(pp.user_id) ?? 0) + 1);
+    } else if (pp.role === 'guest' && pp.status === 'requested') {
+      pendingMap.set(pp.user_id, (pendingMap.get(pp.user_id) ?? 0) + 1);
+    }
+  }
+
+  return ((profilesData as Profile[] | null) ?? []).map((prof) => ({
+    id: prof.id,
+    full_name: prof.full_name,
+    username: prof.username,
+    email: null,
+    city: prof.city,
+    area: prof.area,
+    role: prof.role,
+    created_at: prof.created_at,
+    events_hosted_count: hostedMap.get(prof.id) ?? prof.hosted_count ?? 0,
+    events_participated_count: confirmedMap.get(prof.id) ?? prof.attended_count ?? 0,
+    pending_requests_count: pendingMap.get(prof.id) ?? 0,
+    profile_summary: prof,
+  }));
+}
+
 export async function fetchAdminModerationData(): Promise<{
   reports: AdminReportItem[];
-  plans: Plan[];
+  plans: AdminPlanOverview[];
   payments: AdminPaymentOverview[];
 }> {
   if (!isSupabaseConfigured || !supabase) {
@@ -135,6 +258,8 @@ export async function fetchAdminModerationData(): Promise<{
         {
           id: 'preview-plan-2',
           host_id: 'preview-host-2',
+          host_name: 'Arjun Mehta',
+          occupied_seats: 5,
           title: 'Distributed Systems Paper & Espresso Table',
           category: 'Tech & Learning',
           cover_image_url: null,
@@ -157,6 +282,8 @@ export async function fetchAdminModerationData(): Promise<{
         {
           id: 'preview-plan-5',
           host_id: 'preview-host-2',
+          host_name: 'Arjun Mehta',
+          occupied_seats: 14,
           title: '16mm Short Film & Director Q&A Night',
           category: 'Entertainment',
           cover_image_url: null,
@@ -198,25 +325,41 @@ export async function fetchAdminModerationData(): Promise<{
     };
   }
 
-  const [{ data: reportsData }, { data: plansData }, { data: paymentsData }] = await Promise.all([
-    supabase
-      .from('reports')
-      .select(
+  const [{ data: reportsData }, { data: plansData }, { data: paymentsData }, { data: partData }] =
+    await Promise.all([
+      supabase
+        .from('reports')
+        .select(
+          `
+          *,
+          reporter:profiles!reports_reporter_id_fkey(full_name),
+          target_user:profiles!reports_target_user_id_fkey(full_name),
+          target_plan:plans!reports_target_plan_id_fkey(title)
         `
-        *,
-        reporter:profiles!reports_reporter_id_fkey(full_name),
-        target_user:profiles!reports_target_user_id_fkey(full_name),
-        target_plan:plans!reports_target_plan_id_fkey(title)
-      `
-      )
-      .order('created_at', { ascending: false }),
-    supabase.from('plans').select('*').order('created_at', { ascending: false }).limit(25),
-    supabase
-      .from('payments')
-      .select('*, plan:plans!payments_plan_id_fkey(title)')
-      .order('created_at', { ascending: false })
-      .limit(25),
-  ]);
+        )
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('plans')
+        .select('*, host:profiles!plans_host_id_fkey(full_name)')
+        .order('created_at', { ascending: false })
+        .limit(50),
+      supabase
+        .from('payments')
+        .select('*, plan:plans!payments_plan_id_fkey(title)')
+        .order('created_at', { ascending: false })
+        .limit(50),
+      supabase.from('plan_participants').select('plan_id, role, status'),
+    ]);
+
+  const seatCounts = new Map<string, number>();
+  for (const pp of (partData as Array<{ plan_id: string; role: string; status: string }> | null) ?? []) {
+    if (
+      pp.role === 'guest' &&
+      (pp.status === 'confirmed' || pp.status === 'approved_pending_payment')
+    ) {
+      seatCounts.set(pp.plan_id, (seatCounts.get(pp.plan_id) ?? 0) + 1);
+    }
+  }
 
   const reports: AdminReportItem[] = (
     (reportsData as Array<
@@ -233,6 +376,14 @@ export async function fetchAdminModerationData(): Promise<{
     target_plan_title: r.target_plan?.title ?? null,
   }));
 
+  const plans: AdminPlanOverview[] = (
+    (plansData as Array<Plan & { host?: { full_name?: string | null } | null }> | null) ?? []
+  ).map((p) => ({
+    ...p,
+    host_name: p.host?.full_name || 'PlanMate Host',
+    occupied_seats: seatCounts.get(p.id) ?? 0,
+  }));
+
   const payments: AdminPaymentOverview[] = (
     (paymentsData as Array<Payment & { plan?: { title?: string | null } }> | null) ?? []
   ).map((p) => ({
@@ -242,7 +393,7 @@ export async function fetchAdminModerationData(): Promise<{
 
   return {
     reports,
-    plans: (plansData as Plan[] | null) ?? [],
+    plans,
     payments,
   };
 }

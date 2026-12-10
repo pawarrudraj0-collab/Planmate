@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router-dom';
+import { CookieConsentBanner } from './CookieConsentBanner';
 import { Footer } from './Footer';
 import { Navbar } from './Navbar';
 import { SupabaseConfigBanner } from './SupabaseConfigBanner';
@@ -12,6 +13,7 @@ export function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <CookieConsentBanner />
     </div>
   );
 }

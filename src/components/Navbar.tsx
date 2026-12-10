@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Compass, LogOut, Menu, Moon, Plus, Sun, X } from 'lucide-react';
+import { Compass, LogOut, Menu, Moon, Plus, Square, Sun, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme, type Theme } from '../context/ThemeContext';
 import { NotificationBell } from './NotificationBell';
 
 const navLinks = [
@@ -11,9 +11,59 @@ const navLinks = [
   { to: '/dashboard', label: 'Dashboard' },
 ];
 
+const THEME_OPTIONS: ReadonlyArray<{
+  id: Theme;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: 'light', label: 'Editorial Light theme', shortLabel: 'Light' },
+  { id: 'dark', label: 'Warm Espresso Dark theme', shortLabel: 'Dark' },
+  { id: 'neo-brutal', label: 'Neo-Brutalism theme', shortLabel: 'Brutal' },
+];
+
+function ThemeSwitcher({
+  theme,
+  setTheme,
+}: {
+  theme: Theme;
+  setTheme: (next: Theme) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Color theme"
+      className="inline-flex items-center rounded-full border border-border bg-card p-0.5"
+    >
+      {THEME_OPTIONS.map((opt) => {
+        const active = theme === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setTheme(opt.id)}
+            aria-label={opt.label}
+            aria-pressed={active}
+            title={opt.label}
+            className={`inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors ${
+              active
+                ? 'bg-primary text-primary-ink'
+                : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            {opt.id === 'light' && <Sun className="h-3.5 w-3.5" strokeWidth={1.75} />}
+            {opt.id === 'dark' && <Moon className="h-3.5 w-3.5" strokeWidth={1.75} />}
+            {opt.id === 'neo-brutal' && <Square className="h-3 w-3" strokeWidth={2.25} />}
+            <span className="hidden lg:inline">{opt.shortLabel}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Navbar() {
   const navigate = useNavigate();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const { user, profile, isConfigured, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -76,23 +126,7 @@ export function Navbar() {
         <div className="hidden items-center gap-3 md:flex">
           <NotificationBell />
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={
-              theme === 'light'
-                ? 'Switch to Warm Espresso Dark Theme'
-                : 'Switch to Editorial Light Theme'
-            }
-            title={theme === 'light' ? 'Warm Espresso Dark' : 'Editorial Light'}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-ink-muted transition-colors hover:border-ink/30 hover:text-ink"
-          >
-            {theme === 'light' ? (
-              <Moon className="h-4 w-4" strokeWidth={1.75} />
-            ) : (
-              <Sun className="h-4 w-4" strokeWidth={1.75} />
-            )}
-          </button>
+          <ThemeSwitcher theme={theme} setTheme={setTheme} />
 
           {user ? (
             <>
@@ -146,22 +180,7 @@ export function Navbar() {
         <div className="flex items-center gap-2 md:hidden">
           <NotificationBell />
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={
-              theme === 'light'
-                ? 'Switch to Warm Espresso Dark Theme'
-                : 'Switch to Editorial Light Theme'
-            }
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-ink-muted"
-          >
-            {theme === 'light' ? (
-              <Moon className="h-4 w-4" strokeWidth={1.75} />
-            ) : (
-              <Sun className="h-4 w-4" strokeWidth={1.75} />
-            )}
-          </button>
+          <ThemeSwitcher theme={theme} setTheme={setTheme} />
 
           <button
             type="button"

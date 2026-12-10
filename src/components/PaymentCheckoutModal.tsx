@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { sendPlanStatusEmail } from '../services/emailService';
 import {
   createRazorpayOrder,
   isHoldExpired,
@@ -54,6 +56,7 @@ export function PaymentCheckoutModal({
   onHoldExpired,
   onSimulatePreviewPayment,
 }: PaymentCheckoutModalProps) {
+  const { user } = useAuth();
   const [busy, setBusy] = useState<'live' | 'sim-success' | 'sim-fail' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [capturedMessage, setCapturedMessage] = useState<string | null>(null);
@@ -103,6 +106,13 @@ export function PaymentCheckoutModal({
       userName,
       onVerified: async () => {
         setCapturedMessage('Payment verified & seat confirmed!');
+        if (user?.id) {
+          void sendPlanStatusEmail({
+            recipientUserId: user.id,
+            planId,
+            status: 'confirmed',
+          });
+        }
         await onPaymentConfirmed();
         setBusy(null);
         onClose();

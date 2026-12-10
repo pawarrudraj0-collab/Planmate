@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { sendPlanStatusEmail } from './emailService';
 import type {
   ApprovedCategory,
   ParticipantStatus,
@@ -44,6 +45,7 @@ export interface PlanDetailData {
 
 export type DateWindowFilter = 'all' | 'today' | 'this_week' | 'this_weekend';
 export type PricingFilter = 'all' | 'free' | 'paid';
+export type AgeDiscoveryFilter = 'all' | 'open_all_ages' | '18+' | '21+';
 
 export interface FetchPlansFilters {
   category?: ApprovedCategory | 'all';
@@ -51,6 +53,7 @@ export interface FetchPlansFilters {
   cityArea?: string;
   dateWindow?: DateWindowFilter;
   pricing?: PricingFilter;
+  ageFilter?: AgeDiscoveryFilter;
   hostId?: string;
 }
 
@@ -434,6 +437,15 @@ export async function fetchPlans(filters: FetchPlansFilters = {}): Promise<PlanW
       if (filters.hostId && plan.host_id !== filters.hostId) return false;
       if (filters.pricing === 'free' && plan.is_paid) return false;
       if (filters.pricing === 'paid' && !plan.is_paid) return false;
+      if (filters.ageFilter === 'open_all_ages' && (plan.min_age != null || plan.max_age != null)) {
+        return false;
+      }
+      if (filters.ageFilter === '18+' && (plan.min_age == null || plan.min_age < 18)) {
+        return false;
+      }
+      if (filters.ageFilter === '21+' && (plan.min_age == null || plan.min_age < 21)) {
+        return false;
+      }
       if (filters.dateWindow && !matchesDateWindow(plan.starts_at, filters.dateWindow)) {
         return false;
       }
@@ -563,6 +575,15 @@ export async function fetchPlans(filters: FetchPlansFilters = {}): Promise<PlanW
 
   return mapped.filter((plan) => {
     if (filters.dateWindow && !matchesDateWindow(plan.starts_at, filters.dateWindow)) {
+      return false;
+    }
+    if (filters.ageFilter === 'open_all_ages' && (plan.min_age != null || plan.max_age != null)) {
+      return false;
+    }
+    if (filters.ageFilter === '18+' && (plan.min_age == null || plan.min_age < 18)) {
+      return false;
+    }
+    if (filters.ageFilter === '21+' && (plan.min_age == null || plan.min_age < 21)) {
       return false;
     }
     if (filters.cityArea?.trim()) {
@@ -1037,7 +1058,20 @@ export async function requestToJoinPlan(
     return { participant: null, error: cleaned };
   }
 
-  return { participant: data as PlanParticipant, error: null };
+  const participant = data as PlanParticipant;
+  if (
+    participant.status === 'confirmed' ||
+    participant.status === 'approved_pending_payment'
+  ) {
+    void sendPlanStatusEmail({
+      recipientUserId: participant.user_id,
+      planId: participant.plan_id,
+      status: participant.status,
+      ticketCode: participant.ticket_code,
+    });
+  }
+
+  return { participant, error: null };
 }
 
 export async function decideJoinRequest(
@@ -1071,7 +1105,20 @@ export async function decideJoinRequest(
     return { participant: null, error: cleaned };
   }
 
-  return { participant: data as PlanParticipant, error: null };
+  const participant = data as PlanParticipant;
+  if (
+    participant.status === 'confirmed' ||
+    participant.status === 'approved_pending_payment'
+  ) {
+    void sendPlanStatusEmail({
+      recipientUserId: participant.user_id,
+      planId: participant.plan_id,
+      status: participant.status,
+      ticketCode: participant.ticket_code,
+    });
+  }
+
+  return { participant, error: null };
 }
 
 export async function cancelOrLeavePlan(

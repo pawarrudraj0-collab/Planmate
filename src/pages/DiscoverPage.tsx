@@ -1,6 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Compass, Flag, Loader2, MapPin, Search, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  Compass,
+  Flag,
+  MapPin,
+  RefreshCw,
+  Search,
+  Users,
+  X,
+} from 'lucide-react';
 import { PlanCard } from '../components/PlanCard';
 import { ReportModal } from '../components/ReportModal';
 import { UserProfileModal } from '../components/UserProfileModal';
@@ -8,6 +17,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   fetchPeople,
   fetchPlans,
+  type AgeDiscoveryFilter,
   type DateWindowFilter,
   type HostProfileSummary,
   type PlanWithMeta,
@@ -41,7 +51,9 @@ export function DiscoverPage() {
   const [cityArea, setCityArea] = useState('');
   const [dateWindow, setDateWindow] = useState<DateWindowFilter>('all');
   const [pricing, setPricing] = useState<PricingFilter>('all');
+  const [ageFilter, setAgeFilter] = useState<AgeDiscoveryFilter>('all');
   const [hostFilterId, setHostFilterId] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const [reportTarget, setReportTarget] = useState<{ id: string; name: string } | null>(null);
   const [selectedPerson, setSelectedPerson] = useState<HostProfileSummary | null>(null);
@@ -54,6 +66,8 @@ export function DiscoverPage() {
     const urlMode = searchParams.get('mode');
     if (urlMode === 'people-first') {
       setMode('people-first');
+    } else if (urlMode === 'activity-first') {
+      setMode('activity-first');
     }
     const urlCat = searchParams.get('category');
     if (urlCat && APPROVED_CATEGORY_LIST.includes(urlCat as ApprovedCategory)) {
@@ -61,7 +75,7 @@ export function DiscoverPage() {
     }
   }, [searchParams]);
 
-  useEffect(() => {
+  const loadData = useCallback(() => {
     let active = true;
     setLoading(true);
 
@@ -77,6 +91,7 @@ export function DiscoverPage() {
         cityArea,
         dateWindow,
         pricing,
+        ageFilter,
         hostId: hostFilterId ?? undefined,
       }).then((result) => {
         if (!active) return;
@@ -98,7 +113,12 @@ export function DiscoverPage() {
     return () => {
       active = false;
     };
-  }, [mode, category, search, cityArea, dateWindow, pricing, hostFilterId, user?.id]);
+  }, [mode, category, search, cityArea, dateWindow, pricing, ageFilter, hostFilterId, user?.id]);
+
+  useEffect(() => {
+    const cleanup = loadData();
+    return cleanup;
+  }, [loadData, refreshTick]);
 
   const handleModeChange = (nextMode: DiscoveryTab) => {
     setMode(nextMode);
@@ -121,10 +141,55 @@ export function DiscoverPage() {
     setSearchParams(nextParams, { replace: true });
   };
 
+  const clearAllFilters = () => {
+    handleCategoryChange('all');
+    setSearch('');
+    setCityArea('');
+    setDateWindow('all');
+    setPricing('all');
+    setAgeFilter('all');
+    setHostFilterId(null);
+  };
+
   const viewHostPlans = (hostId: string) => {
     setHostFilterId(hostId);
     handleModeChange('activity-first');
   };
+
+  const activeChips: Array<{ label: string; onClear: () => void }> = [];
+  if (category !== 'all') {
+    activeChips.push({ label: category, onClear: () => handleCategoryChange('all') });
+  }
+  if (search.trim()) {
+    activeChips.push({ label: `Search: "${search.trim()}"`, onClear: () => setSearch('') });
+  }
+  if (cityArea.trim()) {
+    activeChips.push({ label: `Area: ${cityArea.trim()}`, onClear: () => setCityArea('') });
+  }
+  if (mode === 'activity-first' && dateWindow !== 'all') {
+    activeChips.push({
+      label: `Date: ${dateWindow.replace(/_/g, ' ')}`,
+      onClear: () => setDateWindow('all'),
+    });
+  }
+  if (mode === 'activity-first' && pricing !== 'all') {
+    activeChips.push({
+      label: pricing === 'free' ? 'Free only' : 'Paid only',
+      onClear: () => setPricing('all'),
+    });
+  }
+  if (mode === 'activity-first' && ageFilter !== 'all') {
+    activeChips.push({
+      label: ageFilter === 'open_all_ages' ? 'All Ages' : `Age: ${ageFilter}`,
+      onClear: () => setAgeFilter('all'),
+    });
+  }
+  if (hostFilterId) {
+    activeChips.push({ label: 'Filtered by host', onClear: () => setHostFilterId(null) });
+  }
+
+  const visiblePlans = plans.filter((p) => !blockedIds.includes(p.host_id));
+  const visiblePeople = people.filter((person) => !blockedIds.includes(person.id));
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 md:py-14 lg:px-8">
@@ -141,45 +206,57 @@ export function DiscoverPage() {
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
             {mode === 'activity-first'
-              ? 'Activity-first discovery by default. Every plan shows exact remaining capacity, approval mode, and transparent ticket fees.'
+              ? 'Activity-first discovery by default. Every plan shows exact remaining capacity, approval mode, and transparent INR pricing.'
               : 'Optional People-first discovery. Browse active hosts and members by shared interests and neighborhood.'}
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Discovery mode"
-          className="inline-grid grid-cols-2 rounded-full border border-border bg-surface p-1 self-start md:self-auto"
-        >
+        <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === 'activity-first'}
-            onClick={() => handleModeChange('activity-first')}
-            className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-              mode === 'activity-first'
-                ? 'bg-card text-ink shadow-xs'
-                : 'text-ink-muted hover:text-ink'
-            }`}
+            onClick={() => setRefreshTick((t) => t + 1)}
+            aria-label="Refresh discovery list"
+            title="Refresh"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-ink-muted transition-colors hover:text-ink"
           >
-            <Compass className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
-            Activities
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin text-primary' : ''}`} />
           </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'people-first'}
-            onClick={() => handleModeChange('people-first')}
-            className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-              mode === 'people-first'
-                ? 'bg-card text-ink shadow-xs'
-                : 'text-ink-muted hover:text-ink'
-            }`}
+          <div
+            role="tablist"
+            aria-label="Discovery mode"
+            className="inline-grid grid-cols-2 rounded-full border border-border bg-surface p-1"
           >
-            <Users className="h-3.5 w-3.5 text-primary" strokeWidth={1.75} />
-            People & Hosts
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'activity-first'}
+              onClick={() => handleModeChange('activity-first')}
+              className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                mode === 'activity-first'
+                  ? 'bg-card text-ink shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
+              Activities
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'people-first'}
+              onClick={() => handleModeChange('people-first')}
+              className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                mode === 'people-first'
+                  ? 'bg-card text-ink shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5 text-primary" strokeWidth={1.75} />
+              People & Hosts
+            </button>
+          </div>
         </div>
       </div>
 
@@ -213,9 +290,9 @@ export function DiscoverPage() {
         ))}
       </div>
 
-      {/* Search & Attribute Filters */}
-      <div className="mt-5 grid gap-3 rounded-2xl border border-border bg-card p-4 md:grid-cols-12">
-        <div className="relative md:col-span-5">
+      {/* Tightened Responsive Filter Toolbar */}
+      <div className="mt-4 grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="relative sm:col-span-2 lg:col-span-4">
           <Search
             className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             strokeWidth={1.75}
@@ -234,7 +311,7 @@ export function DiscoverPage() {
           />
         </div>
 
-        <div className="relative md:col-span-3">
+        <div className="relative sm:col-span-2 lg:col-span-3">
           <MapPin
             className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             strokeWidth={1.75}
@@ -251,7 +328,7 @@ export function DiscoverPage() {
 
         {mode === 'activity-first' && (
           <>
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <select
                 value={dateWindow}
                 onChange={(e) => setDateWindow(e.target.value as DateWindowFilter)}
@@ -265,45 +342,96 @@ export function DiscoverPage() {
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-1.5 lg:col-span-2">
+              <div className="grid grid-cols-3 rounded-xl border border-border bg-canvas p-0.5 text-xs">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'free', label: 'Free' },
+                    { id: 'paid', label: 'Paid' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setPricing(item.id)}
+                    className={`rounded-lg py-1.5 font-medium transition-colors ${
+                      pricing === item.id
+                        ? 'bg-primary text-primary-ink'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-1">
               <select
-                value={pricing}
-                onChange={(e) => setPricing(e.target.value as PricingFilter)}
-                aria-label="Filter by pricing"
-                className="w-full rounded-xl border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                value={ageFilter}
+                onChange={(e) => setAgeFilter(e.target.value as AgeDiscoveryFilter)}
+                aria-label="Filter by age criteria"
+                className="w-full rounded-xl border border-border bg-canvas px-2.5 py-2 text-xs font-medium text-ink focus:border-primary focus:outline-none"
               >
-                <option value="all">Free & Paid</option>
-                <option value="free">Free only</option>
-                <option value="paid">Paid only</option>
+                <option value="all">Age: Any</option>
+                <option value="open_all_ages">All Ages</option>
+                <option value="18+">18+ only</option>
+                <option value="21+">21+ only</option>
               </select>
             </div>
           </>
         )}
       </div>
 
-      {hostFilterId && mode === 'activity-first' && (
-        <div className="mt-4 flex items-center justify-between rounded-xl border border-border bg-surface/70 px-4 py-2.5 text-xs">
-          <span className="text-ink-muted">
-            Filtering plans by selected host (<span className="font-mono text-ink">{hostFilterId}</span>)
+      {/* Active Filter Summary Chips */}
+      {activeChips.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+            Active:
           </span>
+          {activeChips.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={chip.onClear}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink hover:border-ink/30"
+            >
+              <span>{chip.label}</span>
+              <X className="h-3 w-3 text-ink-muted" />
+            </button>
+          ))}
           <button
             type="button"
-            onClick={() => setHostFilterId(null)}
-            className="font-semibold text-primary hover:underline"
+            onClick={clearAllFilters}
+            className="ml-1 text-xs font-semibold text-accent hover:underline"
           >
-            Clear host filter
+            Clear all filters
           </button>
         </div>
       )}
 
       {/* Results Area */}
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-sm text-ink-muted">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
-          Loading {mode === 'activity-first' ? 'plans' : 'people'}...
+        <div
+          aria-label="Loading discovery results"
+          className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+        >
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="overflow-hidden rounded-2xl border border-border bg-card p-5"
+            >
+              <div className="aspect-[16/10] animate-pulse rounded-xl bg-surface" />
+              <div className="mt-4 h-4 w-28 animate-pulse rounded bg-surface" />
+              <div className="mt-3 h-7 w-3/4 animate-pulse rounded bg-surface" />
+              <div className="mt-3 h-4 w-1/2 animate-pulse rounded bg-surface" />
+              <div className="mt-5 h-14 w-full animate-pulse rounded-xl bg-surface" />
+            </div>
+          ))}
         </div>
       ) : mode === 'activity-first' ? (
-        plans.length === 0 ? (
+        visiblePlans.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-border bg-card p-10 text-center">
             <p className="font-serif text-2xl text-ink">No matching plans found</p>
             <p className="mt-2 text-sm text-ink-muted">
@@ -312,17 +440,10 @@ export function DiscoverPage() {
             <div className="mt-5 flex justify-center gap-3">
               <button
                 type="button"
-                onClick={() => {
-                  handleCategoryChange('all');
-                  setSearch('');
-                  setCityArea('');
-                  setDateWindow('all');
-                  setPricing('all');
-                  setHostFilterId(null);
-                }}
+                onClick={clearAllFilters}
                 className="rounded-full border border-border bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-surface"
               >
-                Reset filters
+                Clear all filters
               </button>
               <Link
                 to="/plans/new"
@@ -334,14 +455,12 @@ export function DiscoverPage() {
           </div>
         ) : (
           <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {plans
-              .filter((p) => !blockedIds.includes(p.host_id))
-              .map((plan) => (
-                <PlanCard key={plan.id} plan={plan} />
-              ))}
+            {visiblePlans.map((plan) => (
+              <PlanCard key={plan.id} plan={plan} />
+            ))}
           </div>
         )
-      ) : people.length === 0 ? (
+      ) : visiblePeople.length === 0 ? (
         <div className="mt-8 rounded-2xl border border-border bg-card p-10 text-center">
           <p className="font-serif text-2xl text-ink">No matching people found</p>
           <p className="mt-2 text-sm text-ink-muted">
@@ -350,9 +469,7 @@ export function DiscoverPage() {
         </div>
       ) : (
         <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {people
-            .filter((person) => !blockedIds.includes(person.id))
-            .map((person) => {
+          {visiblePeople.map((person) => {
             const name = person.full_name?.trim() || 'PlanMate Member';
             const initials = name
               .split(/\s+/)

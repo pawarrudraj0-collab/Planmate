@@ -12,6 +12,7 @@ import {
   Mail,
   User,
 } from 'lucide-react';
+import { TermsModal } from '../components/TermsModal';
 import { useAuth } from '../context/AuthContext';
 
 type AuthTab = 'signin' | 'signup';
@@ -37,6 +38,8 @@ export function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(() => {
@@ -68,6 +71,11 @@ export function AuthPage() {
 
     if (tab === 'signup' && password.length < 6) {
       setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    if (tab === 'signup' && !acceptedTerms) {
+      setError('Please accept the Terms & Conditions and Privacy Policy to create an account.');
       return;
     }
 
@@ -305,6 +313,28 @@ export function AuthPage() {
                 </div>
               </div>
 
+              {tab === 'signup' && (
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-canvas p-3 text-xs text-ink-muted">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => setAcceptedTerms(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[var(--pm-primary)]"
+                  />
+                  <span>
+                    I agree to the{' '}
+                    <button
+                      type="button"
+                      onClick={() => setTermsOpen(true)}
+                      className="font-semibold text-primary underline"
+                    >
+                      Terms &amp; Conditions and Privacy Policy
+                    </button>
+                    .
+                  </span>
+                </label>
+              )}
+
               <button
                 type="submit"
                 disabled={submitting}
@@ -342,6 +372,8 @@ export function AuthPage() {
           </div>
         </div>
       </div>
+
+      <TermsModal isOpen={termsOpen} onClose={() => setTermsOpen(false)} initialTab="terms" />
     </section>
   );
 }
