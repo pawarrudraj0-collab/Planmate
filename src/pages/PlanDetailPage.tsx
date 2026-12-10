@@ -53,6 +53,21 @@ function getInitials(name: string | null | undefined): string {
     .toUpperCase();
 }
 
+function padTwo(value: number): string {
+  return String(Math.max(0, value)).padStart(2, '0');
+}
+
+function formatHoldRemaining(targetIso: string | null | undefined, previewTargetMs: number | null): string | null {
+  const targetMs = targetIso ? new Date(targetIso).getTime() : previewTargetMs;
+  if (!targetMs) return null;
+  const diffMs = targetMs - Date.now();
+  if (diffMs <= 0) return '00:00';
+  const totalSec = Math.floor(diffMs / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function PlanDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user, profile, isConfigured } = useAuth();
@@ -70,6 +85,8 @@ export function PlanDetailPage() {
   const [selectedProfile, setSelectedProfile] = useState<HostProfileSummary | null>(null);
   const [previewGuestStatus, setPreviewGuestStatus] = useState<ParticipantStatus | null>(null);
   const [previewAsHost, setPreviewAsHost] = useState(false);
+  const [previewHoldUntilMs, setPreviewHoldUntilMs] = useState<number | null>(null);
+  const [holdCountdown, setHoldCountdown] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
     if (!id) return;
@@ -111,10 +128,34 @@ export function PlanDetailPage() {
     };
   }, [id, loadDetail]);
 
+  const activeHoldIso = detail?.currentUserParticipant?.payment_hold_expires_at ?? null;
+  const currentEffectiveStatus = !isConfigured
+    ? previewGuestStatus
+    : detail?.currentUserParticipant?.status ?? null;
+
+  useEffect(() => {
+    if (currentEffectiveStatus !== 'approved_pending_payment') {
+      setHoldCountdown(null);
+      return;
+    }
+
+    if (!activeHoldIso && !previewHoldUntilMs) {
+      setPreviewHoldUntilMs(Date.now() + 15 * 60 * 1000);
+      return;
+    }
+
+    const updateTimer = () => {
+      setHoldCountdown(formatHoldRemaining(activeHoldIso, previewHoldUntilMs));
+    };
+    updateTimer();
+    const timer = window.setInterval(updateTimer, 1000);
+    return () => window.clearInterval(timer);
+  }, [currentEffectiveStatus, activeHoldIso, previewHoldUntilMs]);
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-28 text-sm text-ink-muted">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
+      <div className="flex items-center justify-center py-28 text-sm font-bold text-[#111111]">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#D9452B]" />
         Loading plan details...
       </div>
     );
@@ -125,14 +166,14 @@ export function PlanDetailPage() {
       <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
         <Link
           to="/discover"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink"
+          className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+          <ArrowLeft className="h-4 w-4" strokeWidth={2.25} />
           Back to Discover
         </Link>
-        <div className="mt-6 rounded-2xl border border-border bg-card p-10 text-center">
-          <h1 className="font-serif text-3xl text-ink">Plan not found</h1>
-          <p className="mt-2 text-sm text-ink-muted">
+        <div className="mt-6 rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-10 text-center shadow-[6px_6px_0px_#111111]">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#111111]">Plan not found</h1>
+          <p className="mt-2 text-sm font-medium text-[#3F3B37]">
             This plan may have been removed or is no longer public.
           </p>
         </div>
@@ -141,12 +182,14 @@ export function PlanDetailPage() {
   }
 
   const { plan, participants, currentUserParticipant } = detail;
-  const effectiveStatus = !isConfigured ? previewGuestStatus : currentUserParticipant?.status ?? null;
+  const effectiveStatus = currentEffectiveStatus;
   const isHost = Boolean((user && user.id === plan.host_id) || (!isConfigured && previewAsHost));
   const isDiscussionUnlocked = isHost || effectiveStatus === 'confirmed';
   const isAtCapacity = plan.status === 'full' || plan.occupied_seats >= plan.capacity;
   const spotsLeft = Math.max(0, plan.capacity - plan.occupied_seats);
+  const fillPercent = Math.min(100, Math.round((plan.occupied_seats / Math.max(1, plan.capacity)) * 100));
   const totalPrice = plan.base_price_inr + plan.platform_fee_inr;
+  const ageCriteriaLabel = formatAgeCriteriaLabel(plan.min_age, plan.max_age);
 
   const confirmedParticipants = participants.filter((p) => p.status === 'confirmed');
   const pendingRequests = participants.filter(
@@ -200,6 +243,9 @@ export function PlanDetailPage() {
       }
       if (!isConfigured && res.participant) {
         setPreviewGuestStatus(res.participant.status);
+        if (res.participant.status === 'approved_pending_payment') {
+          setPreviewHoldUntilMs(Date.now() + 15 * 60 * 1000);
+        }
       }
       await loadDetail();
     } finally {
@@ -265,20 +311,28 @@ export function PlanDetailPage() {
     }
   };
 
+  const statusBadgeClass =
+    plan.status === 'open'
+      ? 'bg-[#153E35] text-[#FAF7EE]'
+      : plan.status === 'full'
+        ? 'bg-[#D9452B] text-[#FFFFFF]'
+        : 'bg-[#FFE58F] text-[#111111]';
+
   return (
-    <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14 lg:px-8">
+    <section className="mx-auto max-w-[1240px] px-4 py-10 sm:px-8 md:py-14">
       <Link
         to="/discover"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+        className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
       >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+        <ArrowLeft className="h-4 w-4" strokeWidth={2.25} />
         Back to Discover
       </Link>
 
-      <div className="mt-6 grid items-start gap-10 lg:grid-cols-12">
-        {/* Left Column: 4:5 Cover, Host Card, Confirmed Attendees */}
+      <div className="mt-7 grid items-start gap-8 lg:grid-cols-12">
+        {/* Left Column: Sharp Hero Cover, Host Card, Who's Going Stack */}
         <div className="space-y-6 lg:col-span-5">
-          <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+          {/* Sharp Neo-Brutalist Hero Cover Media */}
+          <div className="relative overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFE58F] shadow-[6px_6px_0px_#111111]">
             <img
               src={
                 sanitizeHttpUrl(plan.cover_image_url) ??
@@ -287,66 +341,133 @@ export function PlanDetailPage() {
               alt={plan.title}
               className="aspect-[4/5] w-full object-cover"
             />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111111]/65 via-transparent to-transparent"
+            />
+
+            {/* Floating Top Status & Age Pills */}
+            <div className="absolute left-3.5 top-3.5 flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-[4px] border-2 border-[#111111] px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-wider shadow-[2px_2px_0px_#111111] ${statusBadgeClass}`}
+              >
+                {plan.status}
+              </span>
+              {ageCriteriaLabel && (
+                <span className="rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111]">
+                  {ageCriteriaLabel}
+                </span>
+              )}
+              {plan.is_sample_preview && (
+                <span className="rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111]">
+                  SAMPLE
+                </span>
+              )}
+            </div>
+
+            {/* Bottom-Left Category Pill */}
+            <span className="absolute bottom-3.5 left-3.5 rounded-[4px] border border-[#111111] bg-[#111111] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#FAF7EE]">
+              {plan.category}
+            </span>
           </div>
 
           {/* Host Profile Card */}
           <button
             type="button"
             onClick={() => setSelectedProfile(plan.host)}
-            className="w-full rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-ink/30"
+            className="w-full rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 text-left shadow-[4px_4px_0px_#111111] transition-all duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_#111111]"
           >
             <div className="flex items-center justify-between">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#3F3B37]">
                 Hosted by
               </p>
-              <span className="font-mono text-[11px] font-semibold text-primary">
-                View profile
+              <span className="rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2 py-0.5 font-mono text-[11px] font-bold text-[#111111]">
+                View profile →
               </span>
             </div>
-            <div className="mt-3 flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface font-mono text-sm font-semibold text-ink">
+            <div className="mt-3 flex items-center gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] font-mono text-sm font-bold text-[#111111] shadow-[2px_2px_0px_#111111]">
                 {getInitials(plan.host.full_name)}
               </span>
               <div className="min-w-0">
-                <p className="truncate font-serif text-2xl leading-tight text-ink">
+                <p className="truncate text-xl font-extrabold leading-tight text-[#111111]">
                   {plan.host.full_name || 'PlanMate Host'}
                 </p>
-                <p className="font-mono text-xs text-ink-muted">
+                <p className="mt-0.5 font-mono text-xs font-semibold text-[#3F3B37]">
                   {plan.host.hosted_count} Hosted · {plan.host.attended_count} Attended
                 </p>
               </div>
             </div>
           </button>
 
-          {/* Confirmed Attendees */}
-          <div className="rounded-2xl border border-border bg-card p-5">
-            <div className="flex items-center justify-between">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
-                Confirmed Attendees
+          {/* Dayzi "Who's Going" Overlapping Avatar Stack + Capacity Meter */}
+          <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111]">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#111111]">
+                Who&apos;s going
               </p>
-              <span className="font-mono text-xs font-semibold text-ink">
-                {String(plan.occupied_seats).padStart(2, '0')} /{' '}
-                {String(plan.capacity).padStart(2, '0')} SPOTS
+              <span className="font-mono text-xs font-extrabold text-[#111111]">
+                {padTwo(plan.occupied_seats)} / {padTwo(plan.capacity)} SPOTS
               </span>
             </div>
 
-            <div className="mt-4 space-y-2.5">
+            {/* Overlapping Clickable Avatar Stack */}
+            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center">
+                <div className="flex -space-x-2.5">
+                  {confirmedParticipants.slice(0, 5).map((participant) => (
+                    <button
+                      key={`stack-${participant.id}`}
+                      type="button"
+                      onClick={() => setSelectedProfile(participant.profile)}
+                      title={participant.profile.full_name || 'Member'}
+                      className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#111111] bg-[#FFE58F] font-mono text-xs font-bold text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:z-10 hover:-translate-y-0.5"
+                    >
+                      {getInitials(participant.profile.full_name)}
+                    </button>
+                  ))}
+                </div>
+                <span className="ml-3 rounded-[4px] border border-[#111111] bg-[#153E35] px-2.5 py-1 font-mono text-[11px] font-bold text-[#FAF7EE]">
+                  +{confirmedParticipants.length} going
+                </span>
+              </div>
+
+              <span
+                className={`font-mono text-[11px] font-bold ${
+                  isAtCapacity || spotsLeft <= 2 ? 'text-[#D9452B]' : 'text-[#153E35]'
+                }`}
+              >
+                {isAtCapacity ? 'FULL' : `${spotsLeft} spots left`}
+              </span>
+            </div>
+
+            {/* Brutalist Capacity Progress Bar */}
+            <div className="mt-3 h-3 w-full overflow-hidden rounded-[3px] border-2 border-[#111111] bg-[#FAF7EE]">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  isAtCapacity || spotsLeft <= 2 ? 'bg-[#D9452B]' : 'bg-[#153E35]'
+                }`}
+                style={{ width: `${fillPercent}%` }}
+              />
+            </div>
+
+            <div className="mt-4 space-y-2 border-t-2 border-[#111111] pt-4">
               {confirmedParticipants.map((participant) => (
                 <button
                   key={participant.id}
                   type="button"
                   onClick={() => setSelectedProfile(participant.profile)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-surface/70"
+                  className="flex w-full items-center justify-between gap-3 rounded-[6px] border border-transparent px-2 py-1.5 text-left transition-colors hover:border-[#111111] hover:bg-[#FAF7EE]"
                 >
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface font-mono text-xs font-semibold text-ink">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-[#111111] bg-[#FFE58F] font-mono text-[11px] font-bold text-[#111111]">
                       {getInitials(participant.profile.full_name)}
                     </span>
-                    <span className="text-sm font-medium text-ink">
+                    <span className="text-sm font-bold text-[#111111]">
                       {participant.profile.full_name || 'Member'}
                     </span>
                   </div>
-                  <span className="font-mono text-[11px] uppercase text-ink-muted">
+                  <span className="rounded-[3px] border border-[#111111] bg-[#FAF7EE] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#111111]">
                     {participant.role}
                   </span>
                 </button>
@@ -355,62 +476,46 @@ export function PlanDetailPage() {
           </div>
         </div>
 
-        {/* Right Column: Plan Details, Pricing, Dynamic Action Box, Host Management */}
+        {/* Right Column: Plan Details, Pricing, Age/Waiver Callout, Action Box, Host Management */}
         <div className="space-y-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-ink">
+              <span className="rounded-[4px] border-2 border-[#111111] bg-[#FFFFFF] px-3 py-1 font-mono text-xs font-bold text-[#111111]">
                 {plan.category}
               </span>
               <span
-                className={`rounded-full border px-3 py-1 font-mono text-xs font-semibold uppercase ${
-                  plan.status === 'open'
-                    ? 'border-primary/40 bg-primary/10 text-primary'
-                    : plan.status === 'full'
-                      ? 'border-accent/40 bg-accent/15 text-accent'
-                      : 'border-border bg-surface text-ink-muted'
-                }`}
+                className={`rounded-[4px] border-2 border-[#111111] px-3 py-1 font-mono text-xs font-bold uppercase ${statusBadgeClass}`}
               >
                 {plan.status}
               </span>
-              {plan.is_sample_preview && (
-                <span className="rounded-full border border-border bg-surface px-3 py-1 font-mono text-[11px] text-ink-muted">
-                  Sample Preview
-                </span>
-              )}
-              {formatAgeCriteriaLabel(plan.min_age, plan.max_age) && (
-                <span className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 font-mono text-xs font-semibold text-accent">
-                  {formatAgeCriteriaLabel(plan.min_age, plan.max_age)}
-                </span>
-              )}
             </div>
 
             {!isHost && (
               <button
                 type="button"
                 onClick={() => setReportOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-ink-muted transition-colors hover:border-accent/40 hover:text-accent"
+                className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#111111]"
               >
-                <Flag className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <Flag className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
                 Report / Block
               </button>
             )}
           </div>
 
-          <h1 className="font-serif text-4xl leading-tight tracking-tight text-ink sm:text-5xl">
+          <h1 className="text-[clamp(2rem,4.5vw,3.25rem)] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#111111]">
             {plan.title}
           </h1>
 
           {/* Date/Time & Location Block */}
-          <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
+          <div className="space-y-4 rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111]">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-accent">
-                  <Calendar className="h-4 w-4" strokeWidth={1.75} />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] text-[#111111]">
+                  <Calendar className="h-4 w-4" strokeWidth={2.25} />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-ink">{formattedDate}</p>
-                  <p className="mt-0.5 font-mono text-xs text-ink-muted">
+                  <p className="text-sm font-extrabold text-[#111111]">{formattedDate}</p>
+                  <p className="mt-0.5 font-mono text-xs font-semibold text-[#3F3B37]">
                     {formattedStartTime}
                     {formattedEndTime ? ` – ${formattedEndTime}` : ''}
                   </p>
@@ -418,12 +523,12 @@ export function PlanDetailPage() {
               </div>
 
               <div className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-primary">
-                  <MapPin className="h-4 w-4" strokeWidth={1.75} />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#153E35] text-[#FAF7EE]">
+                  <MapPin className="h-4 w-4" strokeWidth={2.25} />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-ink">{plan.location_name}</p>
-                  <p className="mt-0.5 text-xs text-ink-muted">
+                  <p className="text-sm font-extrabold text-[#111111]">{plan.location_name}</p>
+                  <p className="mt-0.5 text-xs font-medium text-[#3F3B37]">
                     {[plan.area, plan.city].filter(Boolean).join(', ')}
                   </p>
                   {sanitizeHttpUrl(plan.map_url) && (
@@ -431,7 +536,7 @@ export function PlanDetailPage() {
                       href={sanitizeHttpUrl(plan.map_url)!}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary hover:underline"
+                      className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#D9452B] hover:underline"
                     >
                       Open in Maps
                       <ExternalLink className="h-3 w-3" />
@@ -442,7 +547,7 @@ export function PlanDetailPage() {
             </div>
 
             {plan.venue_lat != null && plan.venue_lng != null && (
-              <div className="overflow-hidden rounded-xl border border-border bg-surface">
+              <div className="overflow-hidden rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE]">
                 <iframe
                   title={`${plan.location_name} map`}
                   src={buildGoogleMapsEmbedUrl(plan.venue_lat, plan.venue_lng)}
@@ -453,44 +558,74 @@ export function PlanDetailPage() {
             )}
           </div>
 
+          {/* Explicit #FFE58F Age Criteria & Risk Waiver Callout Box */}
+          {(ageCriteriaLabel || plan.requires_risk_waiver) && (
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFE58F] p-4 shadow-[4px_4px_0px_#111111]">
+              <div className="flex flex-wrap items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-[#D9452B]" strokeWidth={2.25} />
+                <span className="font-mono text-xs font-extrabold uppercase tracking-wider text-[#111111]">
+                  Entry Criteria &amp; Safety Notice
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs font-bold text-[#111111]">
+                {ageCriteriaLabel && (
+                  <span className="rounded-[4px] border border-[#111111] bg-[#FFFFFF] px-2.5 py-1 font-mono">
+                    Age Gate: {ageCriteriaLabel}
+                  </span>
+                )}
+                {plan.requires_risk_waiver && (
+                  <span className="rounded-[4px] border border-[#111111] bg-[#FFFFFF] px-2.5 py-1 font-mono">
+                    Activity Risk Waiver Required
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Description */}
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <h2 className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+          <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[4px_4px_0px_#111111]">
+            <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3F3B37]">
               About this plan
             </h2>
-            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-ink">
+            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-[#111111]">
               {plan.description || 'No additional notes provided by the host.'}
             </p>
           </div>
 
           {/* Transparent Ticket Breakdown */}
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="font-mono text-xs uppercase tracking-wider text-ink-muted">
-                Ticket & Capacity Breakdown
+          <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[4px_4px_0px_#111111]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3F3B37]">
+                Ticket &amp; Capacity Breakdown
               </h2>
-              <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-muted">
-                <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#111111]">
+                <Users className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
                 {spotsLeft} of {plan.capacity} guest seats left
               </span>
             </div>
 
             {!plan.is_paid ? (
-              <div className="mt-4 flex items-center justify-between rounded-xl border border-border bg-surface/65 p-4">
-                <span className="text-sm font-medium text-ink">Free to attend</span>
-                <span className="font-mono text-base font-semibold text-primary">₹0</span>
+              <div className="mt-4 flex items-center justify-between rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4">
+                <span className="text-sm font-bold text-[#111111]">Free to attend</span>
+                <span className="rounded-[4px] border border-[#111111] bg-[#153E35] px-2.5 py-0.5 font-mono text-sm font-extrabold text-[#FAF7EE]">
+                  ₹0
+                </span>
               </div>
             ) : (
-              <div className="mt-4 space-y-2 rounded-xl border border-border bg-surface/65 p-4 font-mono text-xs">
-                <div className="flex justify-between text-ink-muted">
+              <div className="mt-4 space-y-2 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 font-mono text-xs">
+                <div className="flex justify-between text-[#3F3B37]">
                   <span>Host Ticket Price</span>
-                  <span>₹{plan.base_price_inr.toLocaleString('en-IN')}</span>
+                  <span className="font-bold text-[#111111]">
+                    ₹{plan.base_price_inr.toLocaleString('en-IN')}
+                  </span>
                 </div>
-                <div className="flex justify-between text-ink-muted">
+                <div className="flex justify-between text-[#3F3B37]">
                   <span>Convenience Fee (incl. all taxes)</span>
-                  <span>₹{plan.platform_fee_inr.toLocaleString('en-IN')}</span>
+                  <span className="font-bold text-[#111111]">
+                    ₹{plan.platform_fee_inr.toLocaleString('en-IN')}
+                  </span>
                 </div>
-                <div className="flex justify-between border-t border-border pt-2 text-sm font-semibold text-ink">
+                <div className="flex justify-between border-t-2 border-[#111111] pt-2 text-sm font-extrabold text-[#111111]">
                   <span>Total Participant Price</span>
                   <span>₹{totalPrice.toLocaleString('en-IN')}</span>
                 </div>
@@ -502,53 +637,55 @@ export function PlanDetailPage() {
           {actionError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-accent/40 bg-accent/10 p-4 text-xs text-ink"
+              className="flex items-start gap-2.5 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-4 text-xs font-bold text-[#111111] shadow-[3px_3px_0px_#111111]"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
               <span>{actionError}</span>
             </div>
           )}
 
           {actionNotice && (
-            <div className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-xs text-ink">
+            <div className="rounded-[6px] border-2 border-[#111111] bg-[#153E35] p-4 text-xs font-bold text-[#FAF7EE] shadow-[3px_3px_0px_#111111]">
               {actionNotice}
             </div>
           )}
 
           {/* Dynamic Action Box (for non-host visitors/guests) */}
           {!isHost && (
-            <div className="rounded-2xl border border-border bg-card p-6">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-serif text-2xl text-ink">Participation</h2>
-                <span className="inline-flex items-center gap-1 font-mono text-xs text-primary">
-                  <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[5px_5px_0px_#111111]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#111111] pb-4">
+                <h2 className="text-2xl font-extrabold tracking-tight text-[#111111]">
+                  Participation
+                </h2>
+                <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#111111] bg-[#FAF7EE] px-2.5 py-1 font-mono text-xs font-bold text-[#153E35]">
+                  <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2.25} />
                   {plan.is_paid
                     ? 'Instant booking on payment'
                     : plan.requires_approval
                       ? 'Host approval required'
-                      : 'Open RSVP'}
+                      : 'Instant Book'}
                 </span>
               </div>
 
               {!user && isConfigured ? (
-                <div className="mt-4 flex flex-col items-start justify-between gap-4 rounded-xl border border-border bg-surface/60 p-4 sm:flex-row sm:items-center">
-                  <p className="text-sm text-ink-muted">
+                <div className="mt-4 flex flex-col items-start justify-between gap-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 sm:flex-row sm:items-center">
+                  <p className="text-sm font-medium text-[#3F3B37]">
                     Sign in to request a seat or RSVP for this plan.
                   </p>
                   <Link
                     to="/auth"
-                    className="shrink-0 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90"
+                    className="brutal-btn shrink-0 rounded-[6px] bg-[#D9452B] px-5 py-2.5 text-sm font-bold text-[#FFFFFF]"
                   >
                     Sign in to Join
                   </Link>
                 </div>
               ) : effectiveStatus === 'requested' ? (
-                <div className="mt-4 space-y-3 rounded-xl border border-border bg-surface/65 p-4">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                    <Clock className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                <div className="mt-4 space-y-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4">
+                  <div className="flex items-center gap-2 text-sm font-extrabold text-[#111111]">
+                    <Clock className="h-4 w-4 text-[#D9452B]" strokeWidth={2.25} />
                     Request Pending Host Approval
                   </div>
-                  <p className="text-xs leading-relaxed text-ink-muted">
+                  <p className="text-xs leading-relaxed text-[#3F3B37]">
                     A join request is not yet a confirmed seat. You will be notified once the host
                     reviews your request.
                   </p>
@@ -556,39 +693,49 @@ export function PlanDetailPage() {
                     type="button"
                     disabled={actionBusy === 'leave'}
                     onClick={handleWithdrawOrLeave}
-                    className="rounded-full border border-border bg-card px-4 py-1.5 text-xs font-semibold text-ink hover:bg-surface disabled:opacity-60"
+                    className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-1.5 text-xs font-bold text-[#111111] disabled:opacity-60"
                   >
                     {actionBusy === 'leave' ? 'Withdrawing…' : 'Withdraw request'}
                   </button>
                 </div>
               ) : effectiveStatus === 'approved_pending_payment' ? (
-                <div className="mt-4 space-y-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                    <CreditCard className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                    Approved! Complete payment to lock your seat
+                <div className="mt-4 space-y-3 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-4 shadow-[3px_3px_0px_#111111]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-extrabold text-[#111111]">
+                      <CreditCard className="h-4 w-4 text-[#D9452B]" strokeWidth={2.25} />
+                      Approved! Complete payment to lock your seat
+                    </div>
+                    {holdCountdown && (
+                      <span className="inline-flex items-center gap-1 rounded-[4px] border-2 border-[#111111] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-xs font-extrabold text-[#D9452B]">
+                        <Clock className="h-3.5 w-3.5" strokeWidth={2.25} />
+                        {holdCountdown} left
+                      </span>
+                    )}
                   </div>
-                  <p className="text-xs leading-relaxed text-ink-muted">
-                    Seat held for 15 mins — complete payment to lock your spot before the hold
-                    expires and releases back to the waitlist.
+                  <p className="text-xs font-medium leading-relaxed text-[#111111]">
+                    15:00 paid seat hold active — complete payment before the timer hits zero or the
+                    spot releases back to open capacity.
                   </p>
                   <button
                     type="button"
                     onClick={() => setCheckoutOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90"
+                    className="brutal-btn inline-flex items-center gap-2 rounded-[6px] bg-[#D9452B] px-5 py-2.5 text-sm font-bold text-[#FFFFFF]"
                   >
-                    Pay ₹{totalPrice.toLocaleString('en-IN')} & Confirm Seat
+                    Complete Payment · ₹{totalPrice.toLocaleString('en-IN')}
                   </button>
                 </div>
               ) : effectiveStatus === 'confirmed' ? (
                 <div className="mt-4 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border-2 border-[#111111] bg-[#153E35] p-4 text-[#FAF7EE] shadow-[3px_3px_0px_#111111]">
                     <div className="flex items-center gap-2.5">
-                      <CheckCircle2 className="h-5 w-5 text-primary" strokeWidth={1.75} />
+                      <CheckCircle2 className="h-5 w-5 text-[#FFE58F]" strokeWidth={2.25} />
                       <div>
-                        <p className="text-sm font-semibold text-ink">
-                          {plan.status === 'completed' ? 'Activity Completed' : 'Confirmed Ticket Pass'}
+                        <p className="text-sm font-extrabold">
+                          {plan.status === 'completed'
+                            ? 'Activity Completed'
+                            : 'Confirmed Ticket Pass'}
                         </p>
-                        <p className="font-mono text-xs text-ink-muted">
+                        <p className="font-mono text-xs text-[#FAF7EE]/85">
                           {plan.status === 'completed'
                             ? 'Share peer recognition tags with your host and fellow attendees.'
                             : `Your seat is locked for ${formattedDate}.`}
@@ -596,23 +743,23 @@ export function PlanDetailPage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
                         onClick={() => setTicketOpen(true)}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-card px-4 py-2 text-xs font-semibold text-primary hover:bg-surface"
+                        className="brutal-btn inline-flex shrink-0 items-center gap-1.5 rounded-[6px] bg-[#FFE58F] px-4 py-2 text-xs font-bold text-[#111111]"
                       >
-                        <Ticket className="h-3.5 w-3.5" />
-                        View Ticket
+                        <Ticket className="h-3.5 w-3.5" strokeWidth={2.25} />
+                        View QR Pass
                       </button>
 
                       {plan.status === 'completed' && (
                         <button
                           type="button"
                           onClick={() => setFeedbackOpen(true)}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-ink"
+                          className="brutal-btn inline-flex shrink-0 items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
                         >
-                          <Award className="h-3.5 w-3.5" />
+                          <Award className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
                           Leave Feedback
                         </button>
                       )}
@@ -620,32 +767,32 @@ export function PlanDetailPage() {
                   </div>
                 </div>
               ) : effectiveStatus === 'declined' ? (
-                <div className="mt-4 rounded-xl border border-border bg-surface/65 p-4 text-xs text-ink-muted">
+                <div className="mt-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 text-xs font-semibold text-[#3F3B37]">
                   Your join request for this plan was declined by the host.
                 </div>
               ) : isAtCapacity ? (
-                <div className="mt-4 rounded-xl border border-border bg-surface/65 p-4 text-xs text-ink-muted">
+                <div className="mt-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 text-xs font-semibold text-[#3F3B37]">
                   This plan has reached full capacity ({plan.capacity}/{plan.capacity} seats).
                   Overbooking is disabled.
                 </div>
               ) : plan.status !== 'open' ? (
-                <div className="mt-4 rounded-xl border border-border bg-surface/65 p-4 text-xs text-ink-muted">
+                <div className="mt-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 text-xs font-semibold text-[#3F3B37]">
                   This plan is currently <span className="font-mono uppercase">{plan.status}</span>{' '}
                   and is not accepting new requests.
                 </div>
               ) : (
                 <div className="mt-4 space-y-4">
                   {plan.requires_risk_waiver && (
-                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-canvas p-3.5 text-xs text-ink-muted">
+                    <label className="flex cursor-pointer items-start gap-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3.5 text-xs font-medium text-[#111111]">
                       <input
                         type="checkbox"
                         checked={waiverAccepted}
                         onChange={(e) => setWaiverAccepted(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 accent-[var(--pm-primary)]"
+                        className="mt-0.5 h-4 w-4 accent-[#153E35]"
                       />
                       <span>
-                        <strong className="inline-flex items-center gap-1 text-ink">
-                          <ShieldAlert className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
+                        <strong className="inline-flex items-center gap-1 text-[#111111]">
+                          <ShieldAlert className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
                           Risk Acknowledgement:
                         </strong>{' '}
                         I understand the physical/outdoor nature of this activity and agree to
@@ -658,25 +805,32 @@ export function PlanDetailPage() {
                     type="button"
                     disabled={actionBusy === 'join'}
                     onClick={handleJoinRequest}
-                    className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+                    className="brutal-btn inline-flex items-center gap-2 rounded-[6px] bg-[#D9452B] px-6 py-3 text-sm font-bold text-[#FFFFFF] disabled:opacity-60"
                   >
                     {actionBusy === 'join' && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {plan.requires_approval ? 'Request to Join' : 'RSVP Now'}
+                    {plan.requires_approval
+                      ? 'Request to Join'
+                      : plan.is_paid
+                        ? 'Instant Book & Pay'
+                        : 'Instant Book'}
                   </button>
                 </div>
               )}
 
               {!isConfigured && (
-                <div className="mt-5 border-t border-border pt-4">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                <div className="mt-5 border-t-2 border-[#111111] pt-4">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#3F3B37]">
                     Local Preview State Controls
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
+                  <div className="mt-2.5 flex flex-wrap gap-2">
                     {plan.is_paid && (
                       <button
                         type="button"
-                        onClick={() => setPreviewGuestStatus('approved_pending_payment')}
-                        className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink hover:border-ink/30"
+                        onClick={() => {
+                          setPreviewHoldUntilMs(Date.now() + 15 * 60 * 1000);
+                          setPreviewGuestStatus('approved_pending_payment');
+                        }}
+                        className="rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-3 py-1 text-xs font-bold text-[#111111]"
                       >
                         Preview: Approved Pending Payment
                       </button>
@@ -684,14 +838,14 @@ export function PlanDetailPage() {
                     <button
                       type="button"
                       onClick={() => setPreviewGuestStatus('confirmed')}
-                      className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink hover:border-ink/30"
+                      className="rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] px-3 py-1 text-xs font-bold text-[#111111]"
                     >
                       Preview: Confirmed Seat
                     </button>
                     <button
                       type="button"
                       onClick={() => setPreviewAsHost((prev) => !prev)}
-                      className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-ink hover:border-ink/30"
+                      className="rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] px-3 py-1 text-xs font-bold text-[#111111]"
                     >
                       {previewAsHost ? 'Exit Host View' : 'Preview: Host View'}
                     </button>
@@ -703,41 +857,45 @@ export function PlanDetailPage() {
 
           {/* Host Management Panel (visible only to plan.host_id) */}
           {isHost && (
-            <div className="rounded-2xl border border-border bg-card p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[5px_5px_0px_#111111]">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#111111] pb-4">
                 <div>
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#D9452B]">
                     Host Controls
                   </p>
-                  <h2 className="font-serif text-2xl text-ink">Manage Requests & Capacity</h2>
+                  <h2 className="text-2xl font-extrabold tracking-tight text-[#111111]">
+                    Manage Requests &amp; Capacity
+                  </h2>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setTicketOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-card px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-surface"
+                    className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFE58F] px-3.5 py-1.5 text-xs font-bold text-[#111111]"
                   >
-                    <Ticket className="h-3.5 w-3.5" />
-                    View Ticket
+                    <Ticket className="h-3.5 w-3.5" strokeWidth={2.25} />
+                    View QR Pass
                   </button>
                   {plan.status === 'draft' && (
                     <button
                       type="button"
                       disabled={actionBusy === 'status-open'}
                       onClick={() => handleHostStatusChange('open')}
-                      className="rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-ink"
+                      className="brutal-btn rounded-[6px] bg-[#153E35] px-4 py-1.5 text-xs font-bold text-[#FAF7EE]"
                     >
                       Publish Draft
                     </button>
                   )}
-                  {(plan.status === 'open' || plan.status === 'full' || plan.status === 'in_progress') && (
+                  {(plan.status === 'open' ||
+                    plan.status === 'full' ||
+                    plan.status === 'in_progress') && (
                     <>
                       <button
                         type="button"
                         disabled={actionBusy === 'status-completed'}
                         onClick={() => handleHostStatusChange('completed')}
-                        className="rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-ink disabled:opacity-50"
+                        className="brutal-btn rounded-[6px] bg-[#153E35] px-4 py-1.5 text-xs font-bold text-[#FAF7EE] disabled:opacity-50"
                       >
                         {actionBusy === 'status-completed' ? 'Completing…' : 'Mark Completed'}
                       </button>
@@ -745,7 +903,7 @@ export function PlanDetailPage() {
                         type="button"
                         disabled={actionBusy === 'status-cancelled'}
                         onClick={() => handleHostStatusChange('cancelled')}
-                        className="rounded-full border border-accent/40 bg-accent/10 px-4 py-1.5 text-xs font-semibold text-accent"
+                        className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-1.5 text-xs font-bold text-[#D9452B]"
                       >
                         Cancel Plan
                       </button>
@@ -755,9 +913,9 @@ export function PlanDetailPage() {
                     <button
                       type="button"
                       onClick={() => setFeedbackOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-ink"
+                      className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#153E35] px-4 py-1.5 text-xs font-bold text-[#FAF7EE]"
                     >
-                      <Award className="h-3.5 w-3.5" />
+                      <Award className="h-3.5 w-3.5" strokeWidth={2.25} />
                       Leave Feedback
                     </button>
                   )}
@@ -767,23 +925,25 @@ export function PlanDetailPage() {
               <div className="mt-5 space-y-6">
                 {/* Pending Join Requests */}
                 <div>
-                  <h3 className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+                  <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#3F3B37]">
                     Pending Join Requests ({pendingRequests.length})
                   </h3>
                   {pendingRequests.length === 0 ? (
-                    <p className="mt-2 text-xs text-ink-muted">No pending requests right now.</p>
+                    <p className="mt-2 text-xs font-medium text-[#3F3B37]">
+                      No pending requests right now.
+                    </p>
                   ) : (
                     <div className="mt-3 space-y-2.5">
                       {pendingRequests.map((req) => (
                         <div
                           key={req.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-canvas p-3.5"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3.5"
                         >
                           <div>
-                            <p className="text-sm font-semibold text-ink">
+                            <p className="text-sm font-extrabold text-[#111111]">
                               {req.profile.full_name || 'Member'}
                             </p>
-                            <p className="font-mono text-[11px] text-ink-muted">
+                            <p className="font-mono text-[11px] font-semibold text-[#3F3B37]">
                               {req.profile.hosted_count} hosted · {req.profile.attended_count}{' '}
                               attended
                             </p>
@@ -794,18 +954,18 @@ export function PlanDetailPage() {
                               type="button"
                               disabled={actionBusy === req.id}
                               onClick={() => handleHostDecision(req.id, 'declined')}
-                              className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface"
+                              className="brutal-btn inline-flex items-center gap-1 rounded-[6px] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#111111]"
                             >
-                              <X className="h-3.5 w-3.5" />
+                              <X className="h-3.5 w-3.5" strokeWidth={2.25} />
                               Decline
                             </button>
                             <button
                               type="button"
                               disabled={actionBusy === req.id || isAtCapacity}
                               onClick={() => handleHostDecision(req.id, 'approved')}
-                              className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-ink disabled:opacity-50"
+                              className="brutal-btn inline-flex items-center gap-1 rounded-[6px] bg-[#153E35] px-3.5 py-1.5 text-xs font-bold text-[#FAF7EE] disabled:opacity-50"
                             >
-                              <Check className="h-3.5 w-3.5" />
+                              <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
                               Approve
                             </button>
                           </div>
@@ -817,11 +977,11 @@ export function PlanDetailPage() {
 
                 {/* Approved Awaiting Payment */}
                 <div>
-                  <h3 className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+                  <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#3F3B37]">
                     Approved Awaiting Payment ({awaitingPaymentGuests.length})
                   </h3>
                   {awaitingPaymentGuests.length === 0 ? (
-                    <p className="mt-2 text-xs text-ink-muted">
+                    <p className="mt-2 text-xs font-medium text-[#3F3B37]">
                       No guests awaiting payment verification.
                     </p>
                   ) : (
@@ -829,12 +989,14 @@ export function PlanDetailPage() {
                       {awaitingPaymentGuests.map((guest) => (
                         <div
                           key={guest.id}
-                          className="flex items-center justify-between rounded-xl border border-border bg-surface/60 px-3.5 py-2.5 text-xs"
+                          className="flex items-center justify-between rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] px-3.5 py-2.5 text-xs"
                         >
-                          <span className="font-medium text-ink">
+                          <span className="font-bold text-[#111111]">
                             {guest.profile.full_name || 'Member'}
                           </span>
-                          <span className="font-mono text-accent">Awaiting payment</span>
+                          <span className="font-mono font-bold text-[#D9452B]">
+                            Awaiting payment
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -843,22 +1005,26 @@ export function PlanDetailPage() {
 
                 {/* Confirmed Guests */}
                 <div>
-                  <h3 className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+                  <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#3F3B37]">
                     Confirmed Guests ({confirmedGuests.length})
                   </h3>
                   {confirmedGuests.length === 0 ? (
-                    <p className="mt-2 text-xs text-ink-muted">No confirmed guests yet.</p>
+                    <p className="mt-2 text-xs font-medium text-[#3F3B37]">
+                      No confirmed guests yet.
+                    </p>
                   ) : (
                     <div className="mt-2 space-y-2">
                       {confirmedGuests.map((guest) => (
                         <div
                           key={guest.id}
-                          className="flex items-center justify-between rounded-xl border border-border bg-surface/60 px-3.5 py-2.5 text-xs"
+                          className="flex items-center justify-between rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-xs"
                         >
-                          <span className="font-medium text-ink">
+                          <span className="font-bold text-[#111111]">
                             {guest.profile.full_name || 'Member'}
                           </span>
-                          <span className="font-mono text-primary">Confirmed</span>
+                          <span className="rounded-[3px] border border-[#111111] bg-[#153E35] px-2 py-0.5 font-mono text-[10px] font-bold text-[#FAF7EE]">
+                            CONFIRMED
+                          </span>
                         </div>
                       ))}
                     </div>

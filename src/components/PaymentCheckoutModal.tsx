@@ -134,12 +134,16 @@ export function PaymentCheckoutModal({
     try {
       if (outcome === 'failure') {
         await onSimulatePreviewPayment?.('failure');
-        setError('Simulated payment failure: bank declined test transaction. Seat remains pending payment.');
+        setError(
+          'Simulated payment failure: bank declined test transaction. Seat remains pending payment.'
+        );
         return;
       }
 
       await onSimulatePreviewPayment?.('success');
-      setCapturedMessage('Simulated Razorpay Test capture succeeded! Participant status transitioned to confirmed.');
+      setCapturedMessage(
+        'Simulated Razorpay Test capture succeeded! Participant status transitioned to confirmed.'
+      );
       await onPaymentConfirmed();
       setTimeout(() => {
         onClose();
@@ -154,15 +158,18 @@ export function PaymentCheckoutModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="checkout-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
     >
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-lg">
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
+      <div className="w-full max-w-md rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[8px_8px_0px_#111111]">
+        <div className="flex items-start justify-between gap-4 border-b-2 border-[#111111] pb-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
+            <span className="inline-flex items-center gap-1.5 rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#111111] shadow-[2px_2px_0px_#111111]">
               RAZORPAY TEST MODE
             </span>
-            <h2 id="checkout-modal-title" className="mt-2 font-serif text-2xl text-ink">
+            <h2
+              id="checkout-modal-title"
+              className="mt-2.5 text-2xl font-extrabold tracking-[-0.025em] text-[#111111]"
+            >
               Complete seat payment
             </h2>
           </div>
@@ -171,32 +178,40 @@ export function PaymentCheckoutModal({
             type="button"
             onClick={onClose}
             aria-label="Close payment modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-ink-muted hover:text-ink"
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={2.5} />
           </button>
         </div>
 
-        <p className="mt-4 text-sm font-medium text-ink">{planTitle}</p>
+        <p className="mt-4 text-sm font-bold text-[#111111]">{planTitle}</p>
 
         {holdLabel && (
-          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 font-mono text-[11px] text-accent">
-            <Clock className="h-3 w-3" />
-            {holdExpired ? 'Seat hold expired' : `Seat held for ${holdLabel} remaining`}
+          <div
+            className={`mt-2.5 inline-flex items-center gap-1.5 rounded-[4px] border-2 border-[#111111] px-3 py-1 font-mono text-[11px] font-bold shadow-[2px_2px_0px_#111111] ${
+              holdExpired ? 'bg-[#D9452B] text-[#FFFFFF]' : 'bg-[#FFE58F] text-[#111111]'
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" strokeWidth={2.25} />
+            {holdExpired ? 'Seat hold expired' : `Seat held · ${holdLabel} remaining`}
           </div>
         )}
 
         {/* Itemized INR Breakdown */}
-        <div className="mt-4 space-y-2 rounded-xl border border-border bg-surface/65 p-4 font-mono text-xs">
-          <div className="flex justify-between text-ink-muted">
+        <div className="mt-4 space-y-2 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 font-mono text-xs">
+          <div className="flex justify-between text-[#3F3B37]">
             <span>Host Ticket Price</span>
-            <span>₹{basePriceInr.toLocaleString('en-IN')}</span>
+            <span className="font-bold text-[#111111]">
+              ₹{basePriceInr.toLocaleString('en-IN')}
+            </span>
           </div>
-          <div className="flex justify-between text-ink-muted">
+          <div className="flex justify-between text-[#3F3B37]">
             <span>Convenience Fee (incl. all taxes)</span>
-            <span>₹{platformFeeInr.toLocaleString('en-IN')}</span>
+            <span className="font-bold text-[#111111]">
+              ₹{platformFeeInr.toLocaleString('en-IN')}
+            </span>
           </div>
-          <div className="flex justify-between border-t border-border pt-2 text-sm font-semibold text-ink">
+          <div className="flex justify-between border-t-2 border-[#111111] pt-2 text-sm font-extrabold text-[#111111]">
             <span>Total Payable (INR)</span>
             <span>₹{totalInr.toLocaleString('en-IN')}</span>
           </div>
@@ -205,16 +220,16 @@ export function PaymentCheckoutModal({
         {error && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2 rounded-xl border border-accent/40 bg-accent/10 p-3 text-xs text-ink"
+            className="mt-4 flex items-start gap-2 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-3 text-xs font-semibold text-[#111111]"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
             <span>{error}</span>
           </div>
         )}
 
         {capturedMessage && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-xs text-ink">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} />
+          <div className="mt-4 flex items-start gap-2 rounded-[6px] border-2 border-[#111111] bg-[#153E35] p-3 text-xs font-semibold text-[#FAF7EE]">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE58F]" strokeWidth={2.25} />
             <span>{capturedMessage}</span>
           </div>
         )}
@@ -225,30 +240,32 @@ export function PaymentCheckoutModal({
               type="button"
               disabled={busy !== null}
               onClick={handleLiveCheckout}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="brutal-btn inline-flex w-full items-center justify-center gap-2 rounded-[6px] bg-[#D9452B] px-5 py-3 text-sm font-bold text-[#FFFFFF] disabled:opacity-60"
             >
               {busy === 'live' ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <CreditCard className="h-4 w-4" strokeWidth={1.75} />
+                <CreditCard className="h-4 w-4" strokeWidth={2.25} />
               )}
               Pay ₹{totalInr.toLocaleString('en-IN')} with Razorpay
             </button>
-            <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-muted">
-              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-              Server-authoritative amount & HMAC-SHA256 signature verification
+            <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#3F3B37]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#153E35]" strokeWidth={2.25} />
+              Server-authoritative amount &amp; HMAC-SHA256 signature verification
             </p>
           </div>
         ) : (
-          <div className="mt-5 space-y-3 rounded-xl border border-border bg-canvas p-4">
+          <div className="mt-5 space-y-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4">
             <div>
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D9452B]">
                 Test Mode Payment Simulator
               </p>
-              <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+              <p className="mt-1 text-xs leading-relaxed text-[#3F3B37]">
                 Razorpay / Supabase Edge Function keys are not configured in{' '}
-                <code className="font-mono text-ink">.env</code>. Simulate the{' '}
-                <code className="font-mono text-ink">approved_pending_payment → confirmed</code>{' '}
+                <code className="font-mono font-bold text-[#111111]">.env</code>. Simulate the{' '}
+                <code className="font-mono font-bold text-[#111111]">
+                  approved_pending_payment → confirmed
+                </code>{' '}
                 transition below:
               </p>
             </div>
@@ -258,7 +275,7 @@ export function PaymentCheckoutModal({
                 type="button"
                 disabled={busy !== null}
                 onClick={() => handleSimulate('success')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+                className="brutal-btn inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#153E35] px-3.5 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-60"
               >
                 {busy === 'sim-success' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Simulate Success
@@ -267,7 +284,7 @@ export function PaymentCheckoutModal({
                 type="button"
                 disabled={busy !== null}
                 onClick={() => handleSimulate('failure')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface disabled:opacity-60"
+                className="brutal-btn inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-3.5 py-2 text-xs font-bold text-[#111111] disabled:opacity-60"
               >
                 {busy === 'sim-fail' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Simulate Failure

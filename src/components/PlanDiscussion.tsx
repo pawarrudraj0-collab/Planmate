@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Lock, Megaphone, MessageSquare, Send } from 'lucide-react';
+import { Lock, Megaphone, MessageSquare, Send, Sparkles } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { PlanMessage } from '../types/planmate';
 
@@ -248,33 +248,42 @@ export function PlanDiscussion({
   return (
     <section
       aria-labelledby="plan-discussion-heading"
-      className="mt-10 rounded-2xl border border-border bg-card p-6 sm:p-8"
+      className="mt-10 rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[6px_6px_0px_#111111] sm:p-8"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <div className="flex items-center gap-2.5">
-          <MessageSquare className="h-5 w-5 text-accent" strokeWidth={1.75} />
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#111111] pb-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] shadow-[2px_2px_0px_#111111]">
+            <MessageSquare className="h-4 w-4 text-[#111111]" strokeWidth={2.25} />
+          </span>
           <div>
-            <h2 id="plan-discussion-heading" className="font-serif text-2xl text-ink">
-              Plan Discussion & Host Announcements
+            <h2
+              id="plan-discussion-heading"
+              className="text-xl font-extrabold tracking-[-0.02em] text-[#111111] sm:text-2xl"
+            >
+              Plan Discussion &amp; Host Announcements
             </h2>
-            <p className="text-xs text-ink-muted">
+            <p className="text-xs font-medium text-[#3F3B37]">
               Private thread for the host and confirmed participants only.
             </p>
           </div>
         </div>
-        <span className="rounded-full border border-border bg-surface px-3 py-1 font-mono text-[11px] text-ink-muted">
+        <span
+          className={`rounded-[4px] border-2 border-[#111111] px-3 py-1 font-mono text-[11px] font-bold uppercase ${
+            isUnlocked ? 'bg-[#153E35] text-[#FAF7EE]' : 'bg-[#FAF7EE] text-[#3F3B37]'
+          }`}
+        >
           {isUnlocked ? 'Unlocked · Confirmed access' : 'Locked · Confirmed only'}
         </span>
       </div>
 
       {!isUnlocked ? (
-        <div className="mt-6 flex items-start gap-3 rounded-xl border border-border bg-surface/65 p-5">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+        <div className="mt-6 flex items-start gap-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-5">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#D9452B]" strokeWidth={2.25} />
           <div>
-            <p className="text-sm font-semibold text-ink">
+            <p className="text-sm font-extrabold text-[#111111]">
               Discussion unlocks once your seat is confirmed
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+            <p className="mt-1 text-xs leading-relaxed text-[#3F3B37]">
               Pending join requests and unpaid approvals cannot read or post in the plan thread.
               Complete host approval (and ticket payment, if paid) to join the conversation.
             </p>
@@ -282,65 +291,86 @@ export function PlanDiscussion({
         </div>
       ) : (
         <div className="mt-6 space-y-5">
-          {/* Pinned Host Announcement Callout */}
-          {latestAnnouncement && (
-            <div className="rounded-xl border border-accent/40 bg-accent/10 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
-                  <Megaphone className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Host Announcement · {latestAnnouncement.sender_name}
-                </span>
-                <span className="font-mono text-[11px] text-ink-muted">
+          {/* Pinned Dayzi-Style "Quick Vibes & Host Announcements" #FFE58F Banner */}
+          <div className="rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-4 shadow-[3px_3px_0px_#111111]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#111111]">
+                <Sparkles className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+                Quick Vibes &amp; Host Announcements
+              </span>
+              {latestAnnouncement && (
+                <span className="font-mono text-[11px] font-bold text-[#3F3B37]">
                   {new Date(latestAnnouncement.created_at).toLocaleTimeString('en-IN', {
                     hour: 'numeric',
                     minute: '2-digit',
                   })}
                 </span>
-              </div>
-              <p className="mt-2 text-sm leading-relaxed text-ink">
-                {latestAnnouncement.content}
-              </p>
+              )}
             </div>
-          )}
+
+            <div className="mt-2.5 flex flex-wrap gap-2 font-mono text-[11px] font-bold text-[#111111]">
+              <span className="rounded-[4px] border border-[#111111] bg-[#FAF7EE] px-2 py-0.5">
+                Be respectful
+              </span>
+              <span className="rounded-[4px] border border-[#111111] bg-[#FAF7EE] px-2 py-0.5">
+                No ghosting — show up
+              </span>
+              <span className="rounded-[4px] border border-[#111111] bg-[#FAF7EE] px-2 py-0.5">
+                Check exact venue pin
+              </span>
+            </div>
+
+            {latestAnnouncement && (
+              <div className="mt-3 rounded-[4px] border-2 border-[#111111] bg-[#FFFFFF] p-3">
+                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#D9452B]">
+                  <Megaphone className="h-3.5 w-3.5" strokeWidth={2.25} />
+                  Pinned by {latestAnnouncement.sender_name}
+                </p>
+                <p className="mt-1 text-sm font-medium leading-relaxed text-[#111111]">
+                  {latestAnnouncement.content}
+                </p>
+              </div>
+            )}
+          </div>
 
           {/* Message Thread */}
           <div className="space-y-3">
             {regularMessages.length === 0 ? (
-              <p className="py-4 text-center text-xs text-ink-muted">
+              <p className="py-4 text-center text-xs font-medium text-[#3F3B37]">
                 No messages yet. Say hello to the group or share logistics.
               </p>
             ) : (
               regularMessages.map((msg) => (
                 <div
                   key={msg.id}
-                  className="flex items-start gap-3 rounded-xl border border-border bg-canvas p-3.5"
+                  className="flex items-start gap-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3.5 shadow-[3px_3px_0px_#111111]"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface font-mono text-xs font-semibold text-ink">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] font-mono text-xs font-bold text-[#111111]">
                     {msg.sender_initials}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-ink">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-extrabold text-[#111111]">
                         {msg.sender_name}
                         {msg.sender_id === hostId && (
-                          <span className="ml-2 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[10px] text-primary">
-                            Host
+                          <span className="ml-2 rounded-[3px] border border-[#111111] bg-[#153E35] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FAF7EE]">
+                            HOST
                           </span>
                         )}
                         {msg.is_host_announcement && (
-                          <span className="ml-2 rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 font-mono text-[10px] text-accent">
-                            Announcement
+                          <span className="ml-2 rounded-[3px] border border-[#111111] bg-[#FFE58F] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
+                            ANNOUNCEMENT
                           </span>
                         )}
                       </p>
-                      <span className="font-mono text-[11px] text-ink-muted">
+                      <span className="font-mono text-[11px] font-semibold text-[#3F3B37]">
                         {new Date(msg.created_at).toLocaleTimeString('en-IN', {
                           hour: 'numeric',
                           minute: '2-digit',
                         })}
                       </span>
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-ink">{msg.content}</p>
+                    <p className="mt-1 text-sm leading-relaxed text-[#111111]">{msg.content}</p>
                   </div>
                 </div>
               ))
@@ -348,22 +378,22 @@ export function PlanDiscussion({
           </div>
 
           {error && (
-            <p role="alert" className="text-xs text-accent">
+            <p role="alert" className="font-mono text-xs font-bold text-[#D9452B]">
               {error}
             </p>
           )}
 
           {/* Composer */}
-          <form onSubmit={handleSend} className="space-y-3 border-t border-border pt-4">
+          <form onSubmit={handleSend} className="space-y-3 border-t-2 border-[#111111] pt-4">
             {isHost && (
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#111111]">
                 <input
                   type="checkbox"
                   checked={isAnnouncement}
                   onChange={(e) => setIsAnnouncement(e.target.checked)}
-                  className="h-4 w-4 accent-[var(--pm-accent)]"
+                  className="h-4 w-4 accent-[#D9452B]"
                 />
-                <Megaphone className="h-3.5 w-3.5 text-accent" strokeWidth={1.75} />
+                <Megaphone className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
                 <span>Post as pinned Host Announcement</span>
               </label>
             )}
@@ -379,14 +409,14 @@ export function PlanDiscussion({
                     : 'Write a message to the group...'
                 }
                 aria-label="Plan discussion message"
-                className="flex-1 rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none"
+                className="flex-1 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-xs font-semibold text-primary-ink transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#D9452B] px-5 py-2.5 text-xs font-bold text-[#FFFFFF] disabled:opacity-50"
               >
-                <Send className="h-3.5 w-3.5" strokeWidth={2} />
+                <Send className="h-3.5 w-3.5" strokeWidth={2.25} />
                 Send
               </button>
             </div>
