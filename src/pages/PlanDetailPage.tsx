@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -23,6 +23,7 @@ import { FeedbackModal } from '../components/FeedbackModal';
 import { PaymentCheckoutModal } from '../components/PaymentCheckoutModal';
 import { PendingApprovalCard } from '../components/PendingApprovalCard';
 import { PlanDiscussion } from '../components/PlanDiscussion';
+import { RegistrationStatusOverlay } from '../components/RegistrationStatusOverlay';
 import { ReportModal } from '../components/ReportModal';
 import { TicketModal } from '../components/TicketModal';
 import { UserProfileModal } from '../components/UserProfileModal';
@@ -72,6 +73,7 @@ function formatHoldRemaining(targetIso: string | null | undefined, previewTarget
 
 export function PlanDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const { user, profile, isConfigured } = useAuth();
 
   const [detail, setDetail] = useState<PlanDetailData | null>(null);
@@ -89,6 +91,13 @@ export function PlanDetailPage() {
   const [previewAsHost, setPreviewAsHost] = useState(false);
   const [previewHoldUntilMs, setPreviewHoldUntilMs] = useState<number | null>(null);
   const [holdCountdown, setHoldCountdown] = useState<string | null>(null);
+  const [highlightedSection, setHighlightedSection] = useState<
+    'status' | 'attendees' | 'discussion' | null
+  >(null);
+  const [statusOverlay, setStatusOverlay] = useState<{
+    open: boolean;
+    variant: 'pending' | 'confirmed';
+  }>({ open: false, variant: 'pending' });
 
   const loadDetail = useCallback(async () => {
     if (!id) return;
@@ -125,7 +134,46 @@ export function PlanDetailPage() {
       )
       .subscribe();
 
+    const focusParam = searchParams.get('focus');
+  const notifParam = searchParams.get('notif');
+
+  useEffect(() => {
+    if (loading || !detail || !focusParam) return;
+    const section: 'status' | 'attendees' | 'discussion' | null =
+      focusParam === 'status' || focusParam === 'payment'
+        ? 'status'
+        : focusParam === 'attendees'
+          ? 'attendees'
+          : focusParam === 'discussion'
+            ? 'discussion'
+            : null;
+    if (!section) return;
+
+    const scrollTimer = window.setTimeout(() => {
+      const targetId =
+        section === 'status'
+          ? 'plan-status-section'
+          : section === 'attendees'
+            ? 'plan-attendees-section'
+            : 'plan-discussion-section';
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setHighlightedSection(section);
+    }, 90);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedSection((prev) => (prev === section ? null : prev));
+    }, 2290);
+
     return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [loading, detail, focusParam, notifParam]);
+
+  return () => {
       client.removeChannel(channel);
     };
   }, [id, loadDetail]);
@@ -151,11 +199,89 @@ export function PlanDetailPage() {
     };
     updateTimer();
     const timer = window.setInterval(updateTimer, 1000);
-    return () => window.clearInterval(timer);
+    const focusParam = searchParams.get('focus');
+  const notifParam = searchParams.get('notif');
+
+  useEffect(() => {
+    if (loading || !detail || !focusParam) return;
+    const section: 'status' | 'attendees' | 'discussion' | null =
+      focusParam === 'status' || focusParam === 'payment'
+        ? 'status'
+        : focusParam === 'attendees'
+          ? 'attendees'
+          : focusParam === 'discussion'
+            ? 'discussion'
+            : null;
+    if (!section) return;
+
+    const scrollTimer = window.setTimeout(() => {
+      const targetId =
+        section === 'status'
+          ? 'plan-status-section'
+          : section === 'attendees'
+            ? 'plan-attendees-section'
+            : 'plan-discussion-section';
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setHighlightedSection(section);
+    }, 90);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedSection((prev) => (prev === section ? null : prev));
+    }, 2290);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [loading, detail, focusParam, notifParam]);
+
+  return () => window.clearInterval(timer);
   }, [currentEffectiveStatus, activeHoldIso, previewHoldUntilMs]);
 
   if (loading) {
-    return (
+    const focusParam = searchParams.get('focus');
+  const notifParam = searchParams.get('notif');
+
+  useEffect(() => {
+    if (loading || !detail || !focusParam) return;
+    const section: 'status' | 'attendees' | 'discussion' | null =
+      focusParam === 'status' || focusParam === 'payment'
+        ? 'status'
+        : focusParam === 'attendees'
+          ? 'attendees'
+          : focusParam === 'discussion'
+            ? 'discussion'
+            : null;
+    if (!section) return;
+
+    const scrollTimer = window.setTimeout(() => {
+      const targetId =
+        section === 'status'
+          ? 'plan-status-section'
+          : section === 'attendees'
+            ? 'plan-attendees-section'
+            : 'plan-discussion-section';
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setHighlightedSection(section);
+    }, 90);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedSection((prev) => (prev === section ? null : prev));
+    }, 2290);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [loading, detail, focusParam, notifParam]);
+
+  return (
       <div className="flex items-center justify-center py-28 text-sm font-bold text-[#111111]">
         <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#D9452B]" />
         Loading plan details...
@@ -164,7 +290,46 @@ export function PlanDetailPage() {
   }
 
   if (!detail) {
-    return (
+    const focusParam = searchParams.get('focus');
+  const notifParam = searchParams.get('notif');
+
+  useEffect(() => {
+    if (loading || !detail || !focusParam) return;
+    const section: 'status' | 'attendees' | 'discussion' | null =
+      focusParam === 'status' || focusParam === 'payment'
+        ? 'status'
+        : focusParam === 'attendees'
+          ? 'attendees'
+          : focusParam === 'discussion'
+            ? 'discussion'
+            : null;
+    if (!section) return;
+
+    const scrollTimer = window.setTimeout(() => {
+      const targetId =
+        section === 'status'
+          ? 'plan-status-section'
+          : section === 'attendees'
+            ? 'plan-attendees-section'
+            : 'plan-discussion-section';
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setHighlightedSection(section);
+    }, 90);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedSection((prev) => (prev === section ? null : prev));
+    }, 2290);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [loading, detail, focusParam, notifParam]);
+
+  return (
       <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
         <Link
           to="/discover"
@@ -255,6 +420,11 @@ export function PlanDetailPage() {
           setPreviewHoldUntilMs(Date.now() + 15 * 60 * 1000);
         }
       }
+      if (res.participant?.status === 'requested') {
+        setStatusOverlay({ open: true, variant: 'pending' });
+      } else if (res.participant?.status === 'confirmed') {
+        setStatusOverlay({ open: true, variant: 'confirmed' });
+      }
       await loadDetail();
     } finally {
       setActionBusy(null);
@@ -325,6 +495,45 @@ export function PlanDetailPage() {
       : effectivePlanStatus === 'full' || effectivePlanStatus === 'closed'
         ? 'bg-[#D9452B] text-[#FFFFFF]'
         : 'bg-[#FFE58F] text-[#111111]';
+
+  const focusParam = searchParams.get('focus');
+  const notifParam = searchParams.get('notif');
+
+  useEffect(() => {
+    if (loading || !detail || !focusParam) return;
+    const section: 'status' | 'attendees' | 'discussion' | null =
+      focusParam === 'status' || focusParam === 'payment'
+        ? 'status'
+        : focusParam === 'attendees'
+          ? 'attendees'
+          : focusParam === 'discussion'
+            ? 'discussion'
+            : null;
+    if (!section) return;
+
+    const scrollTimer = window.setTimeout(() => {
+      const targetId =
+        section === 'status'
+          ? 'plan-status-section'
+          : section === 'attendees'
+            ? 'plan-attendees-section'
+            : 'plan-discussion-section';
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setHighlightedSection(section);
+    }, 90);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedSection((prev) => (prev === section ? null : prev));
+    }, 2290);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [loading, detail, focusParam, notifParam]);
 
   return (
     <section className="mx-auto max-w-[1240px] px-4 py-10 sm:px-8 md:py-14">
@@ -409,7 +618,12 @@ export function PlanDetailPage() {
           </button>
 
           {/* Dayzi "Who's Going" Overlapping Avatar Stack + Capacity Meter */}
-          <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111]">
+          <div
+            id="plan-attendees-section"
+            className={`rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111] ${
+              highlightedSection === 'attendees' ? 'brutal-target-highlight' : ''
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#111111]">
                 Who&apos;s going
@@ -676,7 +890,12 @@ export function PlanDetailPage() {
 
           {/* Dynamic Action Box (for non-host visitors/guests) */}
           {!isHost && (
-            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[5px_5px_0px_#111111]">
+            <div
+              id="plan-status-section"
+              className={`rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[5px_5px_0px_#111111] ${
+                highlightedSection === 'status' ? 'brutal-target-highlight' : ''
+              }`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#111111] pb-4">
                 <h2 className="text-2xl font-extrabold tracking-tight text-[#111111]">
                   Participation
@@ -1054,14 +1273,30 @@ export function PlanDetailPage() {
       </div>
 
       {/* Luma-Style Plan Discussion & Host Announcements */}
-      <PlanDiscussion
-        planId={plan.id}
-        hostId={plan.host_id}
-        hostName={plan.host.full_name || 'PlanMate Host'}
-        currentUserId={user?.id ?? (!isConfigured ? 'preview-user' : null)}
-        currentUserName={profile?.full_name || user?.email?.split('@')[0] || 'Preview Member'}
-        isUnlocked={isDiscussionUnlocked}
-        isHost={isHost}
+      <div
+        id="plan-discussion-section"
+        className={
+          highlightedSection === 'discussion'
+            ? 'rounded-[8px] border-2 border-[#111111] brutal-target-highlight'
+            : undefined
+        }
+      >
+        <PlanDiscussion
+          planId={plan.id}
+          hostId={plan.host_id}
+          hostName={plan.host.full_name || 'PlanMate Host'}
+          currentUserId={user?.id ?? (!isConfigured ? 'preview-user' : null)}
+          currentUserName={profile?.full_name || user?.email?.split('@')[0] || 'Preview Member'}
+          isUnlocked={isDiscussionUnlocked}
+          isHost={isHost}
+        />
+      </div>
+
+      <RegistrationStatusOverlay
+        open={statusOverlay.open}
+        variant={statusOverlay.variant}
+        planTitle={plan.title}
+        onClose={() => setStatusOverlay((prev) => ({ ...prev, open: false }))}
       />
 
       <PaymentCheckoutModal
@@ -1079,6 +1314,7 @@ export function PlanDetailPage() {
           await loadDetail();
         }}
         onPaymentConfirmed={async () => {
+          setStatusOverlay({ open: true, variant: 'confirmed' });
           await loadDetail();
         }}
         onSimulatePreviewPayment={async (outcome) => {
@@ -1089,6 +1325,7 @@ export function PlanDetailPage() {
               profile?.full_name || 'Preview Member'
             );
             setPreviewGuestStatus('confirmed');
+            setStatusOverlay({ open: true, variant: 'confirmed' });
             addPreviewNotification({
               type: 'payment_confirmed',
               title: 'Seat confirmed!',

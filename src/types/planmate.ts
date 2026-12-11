@@ -131,6 +131,7 @@ export interface PlanMessage {
 export interface Notification {
   id: string;
   user_id: string;
+  plan_id?: string | null;
   type: string;
   title: string;
   body: string;

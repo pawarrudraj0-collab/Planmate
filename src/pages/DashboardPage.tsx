@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -48,8 +48,10 @@ function computeAge(dob?: string | null): number | null {
 
 export function DashboardPage() {
   const { user, profile, isConfigured } = useAuth();
+  const [searchParams] = useSearchParams();
 
   const [tab, setTab] = useState<DashboardTab>('upcoming');
+  const [highlightedPlanId, setHighlightedPlanId] = useState<string | null>(null);
   const [data, setData] = useState<DashboardData>({
     upcomingAndActive: [],
     hostPendingRequests: [],
@@ -88,6 +90,45 @@ export function DashboardPage() {
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  const tabParam = searchParams.get('tab');
+  const focusPlanId = searchParams.get('plan');
+  const focusParam = searchParams.get('focus');
+  const notifParam = searchParams.get('notif');
+
+  useEffect(() => {
+    if (!tabParam) return;
+    if (tabParam === 'inbox' || tabParam === 'requested' || tabParam === 'upcoming' || tabParam === 'completed') {
+      setTab(tabParam);
+    } else if (tabParam === 'hosting' || tabParam === 'attending') {
+      setTab('upcoming');
+    }
+  }, [tabParam, notifParam]);
+
+  useEffect(() => {
+    if (loading || tab !== 'inbox' || focusParam !== 'request' || !focusPlanId) {
+      return;
+    }
+
+    const scrollTimer = window.setTimeout(() => {
+      const targetEl =
+        document.getElementById(`inbox-plan-${focusPlanId}`) ??
+        document.querySelector<HTMLElement>(`[data-plan-id="${focusPlanId}"]`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setHighlightedPlanId(focusPlanId);
+    }, 80);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedPlanId((prev) => (prev === focusPlanId ? null : prev));
+    }, 2280);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [loading, tab, focusParam, focusPlanId, notifParam, data.hostPendingRequests.length]);
 
   const handleDecision = async (participantId: string, decision: 'approved' | 'declined') => {
     setActionError(null);
@@ -526,11 +567,19 @@ export function DashboardPage() {
               </p>
             </div>
           ) : (
-            data.hostPendingRequests.map((req) => (
-              <div
-                key={req.participantId}
-                className="flex flex-col justify-between gap-4 rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111] sm:flex-row sm:items-center"
-              >
+            data.hostPendingRequests.map((req, index) => {
+              const isFirstForPlan =
+                data.hostPendingRequests.findIndex((r) => r.planId === req.planId) === index;
+              const isHighlighted = highlightedPlanId === req.planId;
+              return (
+                <div
+                  key={req.participantId}
+                  id={isFirstForPlan ? `inbox-plan-${req.planId}` : undefined}
+                  data-plan-id={req.planId}
+                  className={`flex flex-col justify-between gap-4 rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111] sm:flex-row sm:items-center ${
+                    isHighlighted ? 'brutal-target-highlight' : ''
+                  }`}
+                >
                 <div>
                   <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D9452B]">
                     Request for {req.planTitle}
@@ -569,7 +618,8 @@ export function DashboardPage() {
                   </button>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : (

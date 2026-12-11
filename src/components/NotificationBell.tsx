@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck } from 'lucide-react';
+import { ArrowRight, Bell, CheckCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   fetchNotifications,
@@ -10,6 +10,64 @@ import {
   syncUpcomingPlanReminders,
 } from '../services/notificationsService';
 import type { Notification } from '../types/planmate';
+
+function extractPlanIdFromLink(link: string | null): string | null {
+  if (!link) return null;
+  const match = link.match(/\/plans\/([^/?#]+)/);
+  return match?.[1] ?? null;
+}
+
+function appendNotifParam(url: string, notifId: string): string {
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}notif=${encodeURIComponent(notifId)}`;
+}
+
+function resolveNotificationTarget(item: Notification): string | null {
+  const planId = item.plan_id ?? extractPlanIdFromLink(item.link);
+  const type = item.type;
+
+  if (type === 'join_request') {
+    if (planId) {
+      return `/dashboard?tab=inbox&plan=${encodeURIComponent(planId)}&focus=request&notif=${encodeURIComponent(item.id)}`;
+    }
+    return `/dashboard?tab=inbox&notif=${encodeURIComponent(item.id)}`;
+  }
+
+  if (planId) {
+    if (type === 'request_approved' || type === 'confirmed' || type === 'payment_confirmed') {
+      return `/plans/${planId}?focus=status&notif=${encodeURIComponent(item.id)}`;
+    }
+    if (type === 'approved_pending_payment') {
+      return `/plans/${planId}?focus=payment&notif=${encodeURIComponent(item.id)}`;
+    }
+    if (
+      type === 'request_pending' ||
+      type === 'request_declined' ||
+      type === 'plan_cancelled' ||
+      type === 'plan_updated'
+    ) {
+      return `/plans/${planId}?focus=status&notif=${encodeURIComponent(item.id)}`;
+    }
+    if (type === 'host_new_attendee') {
+      return `/plans/${planId}?focus=attendees&notif=${encodeURIComponent(item.id)}`;
+    }
+    if (
+      type === 'discussion' ||
+      type === 'announcement' ||
+      type === 'plan_message' ||
+      type === 'host_announcement'
+    ) {
+      return `/plans/${planId}?focus=discussion&notif=${encodeURIComponent(item.id)}`;
+    }
+    return `/plans/${planId}?focus=status&notif=${encodeURIComponent(item.id)}`;
+  }
+
+  if (item.link) {
+    return appendNotifParam(item.link, item.id);
+  }
+
+  return null;
+}
 
 export function NotificationBell() {
   const navigate = useNavigate();
@@ -64,8 +122,9 @@ export function NotificationBell() {
       );
     }
     setOpen(false);
-    if (item.link) {
-      navigate(item.link);
+    const targetUrl = resolveNotificationTarget(item);
+    if (targetUrl) {
+      navigate(targetUrl);
     }
   };
 
@@ -124,17 +183,23 @@ export function NotificationBell() {
                   key={item.id}
                   type="button"
                   onClick={() => handleItemClick(item)}
-                  className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface/60 ${
-                    item.is_read ? 'opacity-75' : 'bg-primary/[0.04]'
+                  className={`group block w-full px-4 py-3 text-left transition-colors hover:bg-[#FFE58F]/60 ${
+                    item.is_read ? 'opacity-80' : 'bg-[#FFE58F]/25'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-ink">{item.title}</span>
-                    {!item.is_read && (
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
-                    )}
+                    <span className="text-xs font-bold text-[#111111]">{item.title}</span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {!item.is_read && (
+                        <span className="h-2 w-2 rounded-full bg-[#D9452B]" />
+                      )}
+                      <ArrowRight
+                        className="h-3.5 w-3.5 text-[#111111] transition-transform duration-150 group-hover:translate-x-0.5"
+                        strokeWidth={2.25}
+                      />
+                    </div>
                   </div>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">{item.body}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#3F3B37]">{item.body}</p>
                 </button>
               ))
             )}
