@@ -73,7 +73,8 @@
    6. `006_v2_profiles_age_maps_tickets.sql` — rich profiles, strict username regex, age criteria, venue coords, `PM-XXXXXXXX` ticket codes & non-recursive RLS
    7. `007_admin_users_view.sql` — `get_admin_user_stats()` admin user directory RPC
    8. `008_event_schedule_and_auto_close.sql` — `registration_deadline`, `created_at` vs `starts_at` schedule checks, `close_expired_plans()` auto-close RPC, and upgraded join/decide RPCs
-   9. *(Optional)* `seed.sql` — sample Mumbai plans across all 5 categories (run after at least one user signs up)
+   9. `009_approval_notifications.sql` — dual in-app notifications (`join_request`, `request_pending`, `request_approved`) for host and applicant
+   10. *(Optional)* `seed.sql` — sample Mumbai plans across all 5 categories (run after at least one user signs up)
 
 4. **Deploy Supabase Edge Functions & Server Secrets**
    ```bash

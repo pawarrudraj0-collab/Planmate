@@ -7,6 +7,7 @@ import {
   Briefcase,
   Calendar,
   Check,
+  Clock,
   Inbox,
   Loader2,
   MapPin,
@@ -30,7 +31,7 @@ import {
 } from '../services/plansService';
 import { APPROVED_CATEGORY_LIST } from '../types/planmate';
 
-type DashboardTab = 'upcoming' | 'inbox' | 'completed';
+type DashboardTab = 'upcoming' | 'requested' | 'inbox' | 'completed';
 
 function computeAge(dob?: string | null): number | null {
   if (!dob) return null;
@@ -167,6 +168,13 @@ export function DashboardPage() {
     }
   };
 
+  const requestedPlans = data.upcomingAndActive.filter(
+    (item) => item.userRole === 'guest' && item.userStatus === 'requested'
+  );
+  const activeUpcomingPlans = data.upcomingAndActive.filter(
+    (item) => !(item.userRole === 'guest' && item.userStatus === 'requested')
+  );
+
   return (
     <section className="mx-auto max-w-[1240px] px-4 py-10 sm:px-8 md:py-14">
       {/* Dayzi "Requests First" High-Visibility Top Alert Strip */}
@@ -293,7 +301,22 @@ export function DashboardPage() {
               : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
           }`}
         >
-          Upcoming &amp; Active Plans ({data.upcomingAndActive.length})
+          Upcoming &amp; Active Plans ({activeUpcomingPlans.length})
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'requested'}
+          onClick={() => setTab('requested')}
+          className={`inline-flex items-center gap-1.5 rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all ${
+            tab === 'requested'
+              ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
+              : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
+          }`}
+        >
+          <Clock className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+          Requested ({requestedPlans.length})
         </button>
 
         <button
@@ -350,7 +373,7 @@ export function DashboardPage() {
         </div>
       ) : tab === 'upcoming' ? (
         <div className="mt-6 space-y-3.5">
-          {data.upcomingAndActive.length === 0 ? (
+          {activeUpcomingPlans.length === 0 ? (
             <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-10 text-center shadow-[4px_4px_0px_#111111]">
               <p className="text-2xl font-extrabold text-[#111111]">No upcoming plans yet</p>
               <p className="mt-1 text-sm font-medium text-[#3F3B37]">
@@ -364,7 +387,7 @@ export function DashboardPage() {
               </Link>
             </div>
           ) : (
-            data.upcomingAndActive.map(({ plan, userRole, userStatus, ticketCode }) => (
+            activeUpcomingPlans.map(({ plan, userRole, userStatus, ticketCode }) => (
               <div
                 key={plan.id}
                 className="flex flex-col justify-between gap-4 rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111] sm:flex-row sm:items-center"
@@ -425,6 +448,70 @@ export function DashboardPage() {
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} />
                   </Link>
                 </div>
+              </div>
+            ))
+          )}
+        </div>
+      ) : tab === 'requested' ? (
+        <div className="mt-6 space-y-3.5">
+          {requestedPlans.length === 0 ? (
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-10 text-center shadow-[4px_4px_0px_#111111]">
+              <p className="text-2xl font-extrabold text-[#111111]">No pending requests</p>
+              <p className="mt-1 text-sm font-medium text-[#3F3B37]">
+                Plans where you are awaiting host approval will appear here.
+              </p>
+            </div>
+          ) : (
+            requestedPlans.map(({ plan }) => (
+              <div
+                key={plan.id}
+                className="flex flex-col justify-between gap-4 rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111] sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-[4px] border border-[#111111] bg-[#111111] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#FAF7EE]">
+                      {plan.category}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase text-[#111111]">
+                      <span className="relative inline-flex h-2.5 w-2.5 items-center justify-center">
+                        <span className="brutal-pulse-ring absolute inset-0 rounded-full border border-[#D9452B]" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#D9452B]" />
+                      </span>
+                      Pending Host Approval
+                    </span>
+                  </div>
+                  <h2 className="mt-2.5 text-xl font-extrabold text-[#111111] sm:text-2xl">
+                    {plan.title}
+                  </h2>
+                  <p className="mt-1 flex flex-wrap items-center gap-3 font-mono text-xs font-semibold text-[#3F3B37]">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+                      {new Date(plan.starts_at).toLocaleDateString('en-IN', {
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </span>
+                    <span>{plan.location_name}</span>
+                  </p>
+                  <div className="mt-2.5 inline-flex items-center gap-2 rounded-[4px] border border-[#111111] bg-[#FAF7EE] px-2.5 py-1 font-mono text-[11px] font-bold text-[#111111]">
+                    <span className="text-[#153E35]">Request Sent ✓</span>
+                    <span aria-hidden="true">→</span>
+                    <span>Host Reviewing</span>
+                    <span aria-hidden="true" className="inline-flex items-center gap-0.5">
+                      <span className="brutal-wait-dot brutal-wait-dot-1 inline-block h-1 w-1 rounded-full bg-[#D9452B]" />
+                      <span className="brutal-wait-dot brutal-wait-dot-2 inline-block h-1 w-1 rounded-full bg-[#D9452B]" />
+                      <span className="brutal-wait-dot brutal-wait-dot-3 inline-block h-1 w-1 rounded-full bg-[#D9452B]" />
+                    </span>
+                  </div>
+                </div>
+
+                <Link
+                  to={`/plans/${plan.id}`}
+                  className="brutal-btn inline-flex shrink-0 items-center gap-1.5 rounded-[6px] bg-[#FFE58F] px-4 py-2 text-xs font-bold text-[#111111]"
+                >
+                  View Status
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} />
+                </Link>
               </div>
             ))
           )}

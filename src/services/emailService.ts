@@ -1,10 +1,20 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
+export type PlanEmailEventStatus =
+  | 'host_new_request'
+  | 'request_pending'
+  | 'request_approved'
+  | 'approved_pending_payment'
+  | 'confirmed';
+
 export async function sendPlanStatusEmail(input: {
   recipientUserId: string;
   planId: string;
-  status: 'approved_pending_payment' | 'confirmed';
+  status: PlanEmailEventStatus;
   ticketCode?: string | null;
+  toEmail?: string | null;
+  applicantName?: string | null;
+  applicantUsername?: string | null;
 }): Promise<void> {
   if (!isSupabaseConfigured || !supabase) {
     return;
@@ -18,9 +28,12 @@ export async function sendPlanStatusEmail(input: {
     }>('send-plan-email', {
       body: {
         recipient_user_id: input.recipientUserId,
+        to_email: input.toEmail ?? null,
         plan_id: input.planId,
         status: input.status,
         ticket_code: input.ticketCode ?? null,
+        applicant_name: input.applicantName ?? null,
+        applicant_username: input.applicantUsername ?? null,
       },
     });
 

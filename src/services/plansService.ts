@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { sendPlanStatusEmail } from './emailService';
+import { addPreviewNotification } from './notificationsService';
 import { isPlanClosed } from '../lib/planLifecycle';
 import type {
   ApprovedCategory,
@@ -1088,6 +1089,15 @@ export async function requestToJoinPlan(
       }
     }
 
+    if (nextStatus === 'requested') {
+      addPreviewNotification({
+        type: 'request_pending',
+        title: 'Request sent — pending approval',
+        body: `Your request for "${plan.title}" has been sent and is pending host approval.`,
+        link: `/plans/${plan.id}`,
+      });
+    }
+
     return { participant: record, error: null };
   }
 
@@ -1112,7 +1122,34 @@ export async function requestToJoinPlan(
   }
 
   const participant = data as PlanParticipant;
-  if (
+  if (participant.status === 'requested') {
+    void (async () => {
+      const [{ data: planMeta }, { data: applicantProfile }] = await Promise.all([
+        supabase.from('plans').select('host_id').eq('id', participant.plan_id).maybeSingle(),
+        supabase
+          .from('profiles')
+          .select('full_name, username')
+          .eq('id', participant.user_id)
+          .maybeSingle(),
+      ]);
+
+      if (planMeta?.host_id) {
+        void sendPlanStatusEmail({
+          recipientUserId: planMeta.host_id,
+          planId: participant.plan_id,
+          status: 'host_new_request',
+          applicantName: applicantProfile?.full_name ?? null,
+          applicantUsername: applicantProfile?.username ?? null,
+        });
+      }
+
+      void sendPlanStatusEmail({
+        recipientUserId: participant.user_id,
+        planId: participant.plan_id,
+        status: 'request_pending',
+      });
+    })();
+  } else if (
     participant.status === 'confirmed' ||
     participant.status === 'approved_pending_payment'
   ) {
@@ -1160,14 +1197,18 @@ export async function decideJoinRequest(
   }
 
   const participant = data as PlanParticipant;
-  if (
-    participant.status === 'confirmed' ||
-    participant.status === 'approved_pending_payment'
-  ) {
+  if (participant.status === 'confirmed') {
     void sendPlanStatusEmail({
       recipientUserId: participant.user_id,
       planId: participant.plan_id,
-      status: participant.status,
+      status: 'request_approved',
+      ticketCode: participant.ticket_code,
+    });
+  } else if (participant.status === 'approved_pending_payment') {
+    void sendPlanStatusEmail({
+      recipientUserId: participant.user_id,
+      planId: participant.plan_id,
+      status: 'approved_pending_payment',
       ticketCode: participant.ticket_code,
     });
   }

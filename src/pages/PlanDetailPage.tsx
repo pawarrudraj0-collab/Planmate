@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { FeedbackModal } from '../components/FeedbackModal';
 import { PaymentCheckoutModal } from '../components/PaymentCheckoutModal';
+import { PendingApprovalCard } from '../components/PendingApprovalCard';
 import { PlanDiscussion } from '../components/PlanDiscussion';
 import { ReportModal } from '../components/ReportModal';
 import { TicketModal } from '../components/TicketModal';
@@ -707,24 +708,10 @@ export function PlanDetailPage() {
                   </Link>
                 </div>
               ) : effectiveStatus === 'requested' ? (
-                <div className="mt-4 space-y-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4">
-                  <div className="flex items-center gap-2 text-sm font-extrabold text-[#111111]">
-                    <Clock className="h-4 w-4 text-[#D9452B]" strokeWidth={2.25} />
-                    Request Pending Host Approval
-                  </div>
-                  <p className="text-xs leading-relaxed text-[#3F3B37]">
-                    A join request is not yet a confirmed seat. You will be notified once the host
-                    reviews your request.
-                  </p>
-                  <button
-                    type="button"
-                    disabled={actionBusy === 'leave'}
-                    onClick={handleWithdrawOrLeave}
-                    className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-1.5 text-xs font-bold text-[#111111] disabled:opacity-60"
-                  >
-                    {actionBusy === 'leave' ? 'Withdrawing…' : 'Withdraw request'}
-                  </button>
-                </div>
+                <PendingApprovalCard
+                  onCancel={handleWithdrawOrLeave}
+                  cancelling={actionBusy === 'leave'}
+                />
               ) : effectiveStatus === 'approved_pending_payment' ? (
                 <div className="mt-4 space-y-3 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-4 shadow-[3px_3px_0px_#111111]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
