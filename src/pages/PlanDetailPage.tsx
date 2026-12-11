@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -34,6 +34,7 @@ import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { completePlan } from '../services/feedbackService';
 import { addPreviewNotification } from '../services/notificationsService';
+import { recordPreviewPayout } from '../services/payoutService';
 import {
   cancelOrLeavePlan,
   confirmPreviewParticipantSeat,
@@ -86,7 +87,10 @@ export function PlanDetailPage() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
-  const [selectedProfile, setSelectedProfile] = useState<HostProfileSummary | null>(null);
+  const [selectedProfile, setSelectedProfile] = useState<{
+    profile: HostProfileSummary;
+    participantId?: string;
+  } | null>(null);
   const [previewGuestStatus, setPreviewGuestStatus] = useState<ParticipantStatus | null>(null);
   const [previewAsHost, setPreviewAsHost] = useState(false);
   const [previewHoldUntilMs, setPreviewHoldUntilMs] = useState<number | null>(null);
@@ -94,21 +98,28 @@ export function PlanDetailPage() {
   const [highlightedSection, setHighlightedSection] = useState<
     'status' | 'attendees' | 'discussion' | null
   >(null);
-  const [statusOverlay, setStatusOverlay] = useState<{
+  const [registrationOverlay, setRegistrationOverlay] = useState<{
     open: boolean;
     variant: 'pending' | 'confirmed';
-  }>({ open: false, variant: 'pending' });
+    planTitle: string;
+  }>({ open: false, variant: 'pending', planTitle: '' });
+  const prevEffectiveStatusRef = useRef<ParticipantStatus | null>(null);
 
-  const loadDetail = useCallback(async () => {
-    if (!id) return;
-    setLoading(true);
-    const data = await fetchPlanById(id, user?.id ?? null);
-    setDetail(data);
-    setLoading(false);
-  }, [id, user?.id]);
+  const loadDetail = useCallback(
+    async (options: { silent?: boolean } = {}) => {
+      if (!id) return;
+      if (!options.silent) {
+        setLoading(true);
+      }
+      const data = await fetchPlanById(id, user?.id ?? null);
+      setDetail(data);
+      setLoading(false);
+    },
+    [id, user?.id]
+  );
 
   useEffect(() => {
-    loadDetail();
+    loadDetail({ silent: false });
   }, [loadDetail]);
 
   // Subscribe to Realtime updates on this plan & its participants so last-seat changes sync live
@@ -122,58 +133,19 @@ export function PlanDetailPage() {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'plans', filter: `id=eq.${id}` },
         () => {
-          loadDetail();
+          loadDetail({ silent: true });
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'plan_participants', filter: `plan_id=eq.${id}` },
         () => {
-          loadDetail();
+          loadDetail({ silent: true });
         }
       )
       .subscribe();
 
-    const focusParam = searchParams.get('focus');
-  const notifParam = searchParams.get('notif');
-
-  useEffect(() => {
-    if (loading || !detail || !focusParam) return;
-    const section: 'status' | 'attendees' | 'discussion' | null =
-      focusParam === 'status' || focusParam === 'payment'
-        ? 'status'
-        : focusParam === 'attendees'
-          ? 'attendees'
-          : focusParam === 'discussion'
-            ? 'discussion'
-            : null;
-    if (!section) return;
-
-    const scrollTimer = window.setTimeout(() => {
-      const targetId =
-        section === 'status'
-          ? 'plan-status-section'
-          : section === 'attendees'
-            ? 'plan-attendees-section'
-            : 'plan-discussion-section';
-      const el = document.getElementById(targetId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      setHighlightedSection(section);
-    }, 90);
-
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedSection((prev) => (prev === section ? null : prev));
-    }, 2290);
-
     return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [loading, detail, focusParam, notifParam]);
-
-  return () => {
       client.removeChannel(channel);
     };
   }, [id, loadDetail]);
@@ -182,6 +154,26 @@ export function PlanDetailPage() {
   const currentEffectiveStatus = !isConfigured
     ? previewGuestStatus
     : detail?.currentUserParticipant?.status ?? null;
+
+  // Celebrate when Realtime transitions current user's participation from 'requested' -> 'confirmed'
+  useEffect(() => {
+    const planTitle = detail?.plan.title;
+    const planId = detail?.plan.id;
+    const prevStatus = prevEffectiveStatusRef.current;
+    prevEffectiveStatusRef.current = currentEffectiveStatus;
+
+    if (prevStatus === 'requested' && currentEffectiveStatus === 'confirmed' && planId && planTitle) {
+      const guardKey = `pm_celebrated_${planId}`;
+      try {
+        if (!sessionStorage.getItem(guardKey)) {
+          sessionStorage.setItem(guardKey, '1');
+          setRegistrationOverlay({ open: true, variant: 'confirmed', planTitle });
+        }
+      } catch {
+        setRegistrationOverlay({ open: true, variant: 'confirmed', planTitle });
+      }
+    }
+  }, [currentEffectiveStatus, detail?.plan.id, detail?.plan.title]);
 
   useEffect(() => {
     if (currentEffectiveStatus !== 'approved_pending_payment') {
@@ -199,50 +191,10 @@ export function PlanDetailPage() {
     };
     updateTimer();
     const timer = window.setInterval(updateTimer, 1000);
-    const focusParam = searchParams.get('focus');
-  const notifParam = searchParams.get('notif');
-
-  useEffect(() => {
-    if (loading || !detail || !focusParam) return;
-    const section: 'status' | 'attendees' | 'discussion' | null =
-      focusParam === 'status' || focusParam === 'payment'
-        ? 'status'
-        : focusParam === 'attendees'
-          ? 'attendees'
-          : focusParam === 'discussion'
-            ? 'discussion'
-            : null;
-    if (!section) return;
-
-    const scrollTimer = window.setTimeout(() => {
-      const targetId =
-        section === 'status'
-          ? 'plan-status-section'
-          : section === 'attendees'
-            ? 'plan-attendees-section'
-            : 'plan-discussion-section';
-      const el = document.getElementById(targetId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      setHighlightedSection(section);
-    }, 90);
-
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedSection((prev) => (prev === section ? null : prev));
-    }, 2290);
-
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [loading, detail, focusParam, notifParam]);
-
-  return () => window.clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, [currentEffectiveStatus, activeHoldIso, previewHoldUntilMs]);
 
-  if (loading) {
-    const focusParam = searchParams.get('focus');
+  const focusParam = searchParams.get('focus');
   const notifParam = searchParams.get('notif');
 
   useEffect(() => {
@@ -281,7 +233,8 @@ export function PlanDetailPage() {
     };
   }, [loading, detail, focusParam, notifParam]);
 
-  return (
+  if (loading && !detail) {
+    return (
       <div className="flex items-center justify-center py-28 text-sm font-bold text-[#111111]">
         <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#D9452B]" />
         Loading plan details...
@@ -290,46 +243,7 @@ export function PlanDetailPage() {
   }
 
   if (!detail) {
-    const focusParam = searchParams.get('focus');
-  const notifParam = searchParams.get('notif');
-
-  useEffect(() => {
-    if (loading || !detail || !focusParam) return;
-    const section: 'status' | 'attendees' | 'discussion' | null =
-      focusParam === 'status' || focusParam === 'payment'
-        ? 'status'
-        : focusParam === 'attendees'
-          ? 'attendees'
-          : focusParam === 'discussion'
-            ? 'discussion'
-            : null;
-    if (!section) return;
-
-    const scrollTimer = window.setTimeout(() => {
-      const targetId =
-        section === 'status'
-          ? 'plan-status-section'
-          : section === 'attendees'
-            ? 'plan-attendees-section'
-            : 'plan-discussion-section';
-      const el = document.getElementById(targetId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      setHighlightedSection(section);
-    }, 90);
-
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedSection((prev) => (prev === section ? null : prev));
-    }, 2290);
-
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [loading, detail, focusParam, notifParam]);
-
-  return (
+    return (
       <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
         <Link
           to="/discover"
@@ -411,7 +325,7 @@ export function PlanDetailPage() {
       );
       if (res.error) {
         setActionError(res.error);
-        await loadDetail();
+        await loadDetail({ silent: true });
         return;
       }
       if (!isConfigured && res.participant) {
@@ -421,11 +335,16 @@ export function PlanDetailPage() {
         }
       }
       if (res.participant?.status === 'requested') {
-        setStatusOverlay({ open: true, variant: 'pending' });
+        setRegistrationOverlay({ open: true, variant: 'pending', planTitle: plan.title });
       } else if (res.participant?.status === 'confirmed') {
-        setStatusOverlay({ open: true, variant: 'confirmed' });
+        try {
+          sessionStorage.setItem(`pm_celebrated_${plan.id}`, '1');
+        } catch {
+          // ignore storage quota errors
+        }
+        setRegistrationOverlay({ open: true, variant: 'confirmed', planTitle: plan.title });
       }
-      await loadDetail();
+      await loadDetail({ silent: true });
     } finally {
       setActionBusy(null);
     }
@@ -442,7 +361,7 @@ export function PlanDetailPage() {
         setActionError(res.error);
         return;
       }
-      await loadDetail();
+      await loadDetail({ silent: true });
     } finally {
       setActionBusy(null);
     }
@@ -457,11 +376,11 @@ export function PlanDetailPage() {
       if (res.error) {
         setActionError(res.error);
         if (res.isPlanFull) {
-          await loadDetail();
+          await loadDetail({ silent: true });
         }
         return;
       }
-      await loadDetail();
+      await loadDetail({ silent: true });
     } finally {
       setActionBusy(null);
     }
@@ -483,7 +402,7 @@ export function PlanDetailPage() {
       if (nextStatus === 'completed') {
         setActionNotice('Plan marked completed! Confirmed participants can now leave feedback.');
       }
-      await loadDetail();
+      await loadDetail({ silent: true });
     } finally {
       setActionBusy(null);
     }
@@ -495,45 +414,6 @@ export function PlanDetailPage() {
       : effectivePlanStatus === 'full' || effectivePlanStatus === 'closed'
         ? 'bg-[#D9452B] text-[#FFFFFF]'
         : 'bg-[#FFE58F] text-[#111111]';
-
-  const focusParam = searchParams.get('focus');
-  const notifParam = searchParams.get('notif');
-
-  useEffect(() => {
-    if (loading || !detail || !focusParam) return;
-    const section: 'status' | 'attendees' | 'discussion' | null =
-      focusParam === 'status' || focusParam === 'payment'
-        ? 'status'
-        : focusParam === 'attendees'
-          ? 'attendees'
-          : focusParam === 'discussion'
-            ? 'discussion'
-            : null;
-    if (!section) return;
-
-    const scrollTimer = window.setTimeout(() => {
-      const targetId =
-        section === 'status'
-          ? 'plan-status-section'
-          : section === 'attendees'
-            ? 'plan-attendees-section'
-            : 'plan-discussion-section';
-      const el = document.getElementById(targetId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      setHighlightedSection(section);
-    }, 90);
-
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedSection((prev) => (prev === section ? null : prev));
-    }, 2290);
-
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [loading, detail, focusParam, notifParam]);
 
   return (
     <section className="mx-auto max-w-[1240px] px-4 py-10 sm:px-8 md:py-14">
@@ -591,7 +471,7 @@ export function PlanDetailPage() {
           {/* Host Profile Card */}
           <button
             type="button"
-            onClick={() => setSelectedProfile(plan.host)}
+            onClick={() => setSelectedProfile({ profile: plan.host })}
             className="w-full rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 text-left shadow-[4px_4px_0px_#111111] transition-all duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_#111111]"
           >
             <div className="flex items-center justify-between">
@@ -641,7 +521,7 @@ export function PlanDetailPage() {
                     <button
                       key={`stack-${participant.id}`}
                       type="button"
-                      onClick={() => setSelectedProfile(participant.profile)}
+                      onClick={() => setSelectedProfile({ profile: participant.profile })}
                       title={participant.profile.full_name || 'Member'}
                       className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#111111] bg-[#FFE58F] font-mono text-xs font-bold text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:z-10 hover:-translate-y-0.5"
                     >
@@ -678,7 +558,7 @@ export function PlanDetailPage() {
                 <button
                   key={participant.id}
                   type="button"
-                  onClick={() => setSelectedProfile(participant.profile)}
+                  onClick={() => setSelectedProfile({ profile: participant.profile })}
                   className="flex w-full items-center justify-between gap-3 rounded-[6px] border border-transparent px-2 py-1.5 text-left transition-colors hover:border-[#111111] hover:bg-[#FAF7EE]"
                 >
                   <div className="flex items-center gap-2.5">
@@ -1175,17 +1055,45 @@ export function PlanDetailPage() {
                           key={req.id}
                           className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-3.5"
                         >
-                          <div>
-                            <p className="text-sm font-extrabold text-[#111111]">
-                              {req.profile.full_name || 'Member'}
-                            </p>
-                            <p className="font-mono text-[11px] font-semibold text-[#3F3B37]">
-                              {req.profile.hosted_count} hosted · {req.profile.attended_count}{' '}
-                              attended
-                            </p>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedProfile({ profile: req.profile, participantId: req.id })
+                            }
+                            className="flex items-center gap-3 text-left transition-opacity hover:opacity-80"
+                          >
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] font-mono text-xs font-bold text-[#111111]">
+                              {req.profile.avatar_url ? (
+                                <img
+                                  src={req.profile.avatar_url}
+                                  alt={req.profile.full_name || 'Member'}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                getInitials(req.profile.full_name)
+                              )}
+                            </span>
+                            <div>
+                              <p className="text-sm font-extrabold text-[#111111] underline-offset-2 hover:underline">
+                                {req.profile.full_name || 'Member'}
+                              </p>
+                              <p className="font-mono text-[11px] font-semibold text-[#3F3B37]">
+                                {req.profile.hosted_count} hosted · {req.profile.attended_count}{' '}
+                                attended
+                              </p>
+                            </div>
+                          </button>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedProfile({ profile: req.profile, participantId: req.id })
+                              }
+                              className="brutal-btn rounded-[6px] bg-[#FFE58F] px-3 py-1.5 text-xs font-bold text-[#111111]"
+                            >
+                              View Profile
+                            </button>
                             <button
                               type="button"
                               disabled={actionBusy === req.id}
@@ -1293,10 +1201,18 @@ export function PlanDetailPage() {
       </div>
 
       <RegistrationStatusOverlay
-        open={statusOverlay.open}
-        variant={statusOverlay.variant}
-        planTitle={plan.title}
-        onClose={() => setStatusOverlay((prev) => ({ ...prev, open: false }))}
+        open={registrationOverlay.open}
+        variant={registrationOverlay.variant}
+        planTitle={registrationOverlay.planTitle || plan.title}
+        onClose={() => setRegistrationOverlay((prev) => ({ ...prev, open: false }))}
+        onPrimaryAction={
+          registrationOverlay.variant === 'confirmed'
+            ? () => {
+                setRegistrationOverlay((prev) => ({ ...prev, open: false }));
+                setTicketOpen(true);
+              }
+            : undefined
+        }
       />
 
       <PaymentCheckoutModal
@@ -1311,11 +1227,16 @@ export function PlanDetailPage() {
         userName={profile?.full_name}
         onHoldExpired={async () => {
           if (!isConfigured) setPreviewGuestStatus(null);
-          await loadDetail();
+          await loadDetail({ silent: true });
         }}
         onPaymentConfirmed={async () => {
-          setStatusOverlay({ open: true, variant: 'confirmed' });
-          await loadDetail();
+          try {
+            sessionStorage.setItem(`pm_celebrated_${plan.id}`, '1');
+          } catch {
+            // ignore
+          }
+          setRegistrationOverlay({ open: true, variant: 'confirmed', planTitle: plan.title });
+          await loadDetail({ silent: true });
         }}
         onSimulatePreviewPayment={async (outcome) => {
           if (outcome === 'success') {
@@ -1324,8 +1245,17 @@ export function PlanDetailPage() {
               'preview-user',
               profile?.full_name || 'Preview Member'
             );
+            recordPreviewPayout({
+              planId: plan.id,
+              planTitle: plan.title,
+              hostId: plan.host_id,
+              attendeeId: 'preview-user',
+              attendeeName: profile?.full_name || 'Preview Member',
+              basePriceInr: plan.base_price_inr,
+              convenienceFeeInr: plan.platform_fee_inr,
+            });
             setPreviewGuestStatus('confirmed');
-            setStatusOverlay({ open: true, variant: 'confirmed' });
+            setRegistrationOverlay({ open: true, variant: 'confirmed', planTitle: plan.title });
             addPreviewNotification({
               type: 'payment_confirmed',
               title: 'Seat confirmed!',
@@ -1355,8 +1285,20 @@ export function PlanDetailPage() {
       />
 
       <UserProfileModal
-        profile={selectedProfile}
+        profile={selectedProfile?.profile ?? null}
+        userId={selectedProfile?.profile.id ?? null}
         onClose={() => setSelectedProfile(null)}
+        pendingDecision={
+          selectedProfile?.participantId
+            ? {
+                planTitle: plan.title,
+                participantId: selectedProfile.participantId,
+                deciding: actionBusy === selectedProfile.participantId,
+                onApprove: () => handleHostDecision(selectedProfile.participantId!, 'approved'),
+                onDecline: () => handleHostDecision(selectedProfile.participantId!, 'declined'),
+              }
+            : null
+        }
       />
 
       <TicketModal

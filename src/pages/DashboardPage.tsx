@@ -9,6 +9,7 @@ import {
   Check,
   Clock,
   Inbox,
+  Landmark,
   Loader2,
   MapPin,
   Pencil,
@@ -19,19 +20,29 @@ import {
 import { EditProfileModal } from '../components/EditProfileModal';
 import { FeedbackModal } from '../components/FeedbackModal';
 import { TicketModal } from '../components/TicketModal';
+import { UserProfileModal } from '../components/UserProfileModal';
 import { useAuth } from '../context/AuthContext';
 import { fetchEarnedRecognitionTags } from '../services/feedbackService';
+import {
+  fetchHostPayoutAccount,
+  fetchHostPayoutLedger,
+  upsertHostPayoutAccount,
+  type HostPayoutAccount,
+  type HostPayoutRecord,
+  type PayoutMethod,
+} from '../services/payoutService';
 import {
   decideJoinRequest,
   fetchDashboardData,
   fetchPlanById,
   type DashboardData,
+  type HostProfileSummary,
   type ParticipantWithProfile,
   type PlanWithMeta,
 } from '../services/plansService';
 import { APPROVED_CATEGORY_LIST } from '../types/planmate';
 
-type DashboardTab = 'upcoming' | 'requested' | 'inbox' | 'completed';
+type DashboardTab = 'upcoming' | 'requested' | 'inbox' | 'payouts' | 'completed';
 
 function computeAge(dob?: string | null): number | null {
   if (!dob) return null;
@@ -73,17 +84,44 @@ export function DashboardPage() {
     plan: PlanWithMeta;
     ticketCode: string;
   } | null>(null);
+  const [inspectedApplicant, setInspectedApplicant] = useState<{
+    profile: HostProfileSummary;
+    participantId: string;
+    planTitle: string;
+  } | null>(null);
+
+  const [payoutAccount, setPayoutAccount] = useState<HostPayoutAccount | null>(null);
+  const [payoutLedger, setPayoutLedger] = useState<HostPayoutRecord[]>([]);
+  const [payoutMethod, setPayoutMethod] = useState<PayoutMethod>('upi');
+  const [payoutHolder, setPayoutHolder] = useState('');
+  const [payoutUpi, setPayoutUpi] = useState('');
+  const [payoutBankAcc, setPayoutBankAcc] = useState('');
+  const [payoutIfsc, setPayoutIfsc] = useState('');
+  const [payoutRouteId, setPayoutRouteId] = useState('');
+  const [savingPayout, setSavingPayout] = useState(false);
 
   const effectiveUserId = user?.id ?? (!isConfigured ? 'preview-user' : null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
-    const [dash, tags] = await Promise.all([
+    const [dash, tags, pAcc, pLedger] = await Promise.all([
       fetchDashboardData(user?.id ?? null),
       effectiveUserId ? fetchEarnedRecognitionTags(effectiveUserId) : Promise.resolve([]),
+      effectiveUserId ? fetchHostPayoutAccount(effectiveUserId) : Promise.resolve(null),
+      effectiveUserId ? fetchHostPayoutLedger(effectiveUserId) : Promise.resolve([]),
     ]);
     setData(dash);
     setEarnedTags(tags);
+    setPayoutAccount(pAcc);
+    setPayoutLedger(pLedger);
+    if (pAcc) {
+      setPayoutMethod(pAcc.payout_method);
+      setPayoutHolder(pAcc.account_holder_name);
+      setPayoutUpi(pAcc.upi_id ?? '');
+      setPayoutBankAcc(pAcc.bank_account_number ?? '');
+      setPayoutIfsc(pAcc.bank_ifsc ?? '');
+      setPayoutRouteId(pAcc.razorpay_account_id ?? '');
+    }
     setLoading(false);
   }, [user?.id, effectiveUserId]);
 
@@ -98,7 +136,13 @@ export function DashboardPage() {
 
   useEffect(() => {
     if (!tabParam) return;
-    if (tabParam === 'inbox' || tabParam === 'requested' || tabParam === 'upcoming' || tabParam === 'completed') {
+    if (
+      tabParam === 'inbox' ||
+      tabParam === 'requested' ||
+      tabParam === 'payouts' ||
+      tabParam === 'upcoming' ||
+      tabParam === 'completed'
+    ) {
       setTab(tabParam);
     } else if (tabParam === 'hosting' || tabParam === 'attending') {
       setTab('upcoming');
@@ -206,6 +250,32 @@ export function DashboardPage() {
     const el = document.getElementById('host-inbox-panel');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleSavePayoutAccount = async () => {
+    if (!effectiveUserId) return;
+    setActionError(null);
+    setActionMessage(null);
+    setSavingPayout(true);
+    try {
+      const res = await upsertHostPayoutAccount({
+        userId: effectiveUserId,
+        payoutMethod,
+        accountHolderName: payoutHolder,
+        upiId: payoutUpi,
+        bankAccountNumber: payoutBankAcc,
+        bankIfsc: payoutIfsc,
+        razorpayAccountId: payoutRouteId,
+      });
+      if (res.error || !res.account) {
+        setActionError(res.error ?? 'Could not save payout account.');
+        return;
+      }
+      setPayoutAccount(res.account);
+      setActionMessage('Host payout account saved!');
+    } finally {
+      setSavingPayout(false);
     }
   };
 
@@ -373,6 +443,21 @@ export function DashboardPage() {
         >
           <Inbox className="h-3.5 w-3.5" strokeWidth={2.25} />
           Host Inbox ({data.hostPendingRequests.length})
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'payouts'}
+          onClick={() => setTab('payouts')}
+          className={`inline-flex items-center gap-1.5 rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all ${
+            tab === 'payouts'
+              ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
+              : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
+          }`}
+        >
+          <Landmark className="h-3.5 w-3.5" strokeWidth={2.25} />
+          Payouts ({payoutLedger.length})
         </button>
 
         <button
@@ -580,20 +665,61 @@ export function DashboardPage() {
                     isHighlighted ? 'brutal-target-highlight' : ''
                   }`}
                 >
-                <div>
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D9452B]">
-                    Request for {req.planTitle}
-                  </p>
-                  <h2 className="mt-1 text-xl font-extrabold text-[#111111] sm:text-2xl">
-                    {req.guest.full_name || 'Member'}
-                  </h2>
-                  <p className="mt-0.5 font-mono text-xs font-semibold text-[#3F3B37]">
-                    {req.guest.hosted_count} hosted · {req.guest.attended_count} attended
-                    {req.guest.area ? ` · ${req.guest.area}` : ''}
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInspectedApplicant({
+                      profile: req.guest,
+                      participantId: req.participantId,
+                      planTitle: req.planTitle,
+                    })
+                  }
+                  className="flex items-start gap-3.5 text-left transition-opacity hover:opacity-85"
+                >
+                  <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] font-mono text-xs font-extrabold text-[#111111]">
+                    {req.guest.avatar_url ? (
+                      <img
+                        src={req.guest.avatar_url}
+                        alt={req.guest.full_name || 'Member'}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      (req.guest.full_name || 'PM')
+                        .split(/\s+/)
+                        .map((p) => p[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase()
+                    )}
+                  </span>
+                  <div>
+                    <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D9452B]">
+                      Request for {req.planTitle}
+                    </p>
+                    <h2 className="mt-1 text-xl font-extrabold text-[#111111] underline-offset-2 hover:underline sm:text-2xl">
+                      {req.guest.full_name || 'Member'}
+                    </h2>
+                    <p className="mt-0.5 font-mono text-xs font-semibold text-[#3F3B37]">
+                      {req.guest.hosted_count} hosted · {req.guest.attended_count} attended
+                      {req.guest.area ? ` · ${req.guest.area}` : ''}
+                    </p>
+                  </div>
+                </button>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInspectedApplicant({
+                        profile: req.guest,
+                        participantId: req.participantId,
+                        planTitle: req.planTitle,
+                      })
+                    }
+                    className="brutal-btn rounded-[6px] bg-[#FFE58F] px-3.5 py-2 text-xs font-bold text-[#111111]"
+                  >
+                    View Profile
+                  </button>
                   <button
                     type="button"
                     disabled={decisionBusy === req.participantId}
@@ -621,6 +747,222 @@ export function DashboardPage() {
               );
             })
           )}
+        </div>
+      ) : tab === 'payouts' ? (
+        <div className="mt-6 space-y-6">
+          {/* 3 Payout KPI Cards */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#153E35] p-5 text-[#FAF7EE] shadow-[4px_4px_0px_#111111]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#FFE58F]">
+                Total Ticket Earnings (100% Yours)
+              </p>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-[#FAF7EE]">
+                ₹
+                {payoutLedger
+                  .filter((p) => p.settlement_status !== 'refunded')
+                  .reduce((acc, p) => acc + p.host_payout_inr, 0)
+                  .toLocaleString('en-IN')}
+              </p>
+            </div>
+
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFE58F] p-5 shadow-[4px_4px_0px_#111111]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+                Pending Settlement
+              </p>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-[#111111]">
+                ₹
+                {payoutLedger
+                  .filter(
+                    (p) =>
+                      p.settlement_status === 'pending_event' ||
+                      p.settlement_status === 'ready_for_payout'
+                  )
+                  .reduce((acc, p) => acc + p.host_payout_inr, 0)
+                  .toLocaleString('en-IN')}
+              </p>
+            </div>
+
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#3F3B37]">
+                Auto-Routed / Settled
+              </p>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-[#153E35]">
+                ₹
+                {payoutLedger
+                  .filter(
+                    (p) =>
+                      p.settlement_status === 'auto_routed' || p.settlement_status === 'settled'
+                  )
+                  .reduce((acc, p) => acc + p.host_payout_inr, 0)
+                  .toLocaleString('en-IN')}
+              </p>
+            </div>
+          </div>
+
+          {/* Editable Payout Account Card */}
+          <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[4px_4px_0px_#111111]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#111111] pb-4">
+              <div>
+                <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D9452B]">
+                  Host Settlement Account
+                </p>
+                <h2 className="mt-0.5 text-xl font-extrabold text-[#111111]">
+                  Where PlanMate sends 100% of your ticket earnings
+                </h2>
+              </div>
+              {payoutAccount && (
+                <span className="rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2.5 py-1 font-mono text-[11px] font-bold text-[#111111]">
+                  Saved · {payoutAccount.payout_method.toUpperCase()}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {(
+                [
+                  { id: 'upi', label: 'UPI ID' },
+                  { id: 'bank', label: 'Bank Account + IFSC' },
+                  { id: 'razorpay_route', label: 'Razorpay Linked Account (acc_...)' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setPayoutMethod(m.id)}
+                  className={`rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold ${
+                    payoutMethod === m.id
+                      ? 'bg-[#153E35] text-[#FAF7EE]'
+                      : 'bg-[#FAF7EE] text-[#111111] hover:bg-[#FFE58F]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-bold text-[#111111]">
+                  Account holder name
+                </label>
+                <input
+                  type="text"
+                  value={payoutHolder}
+                  onChange={(e) => setPayoutHolder(e.target.value)}
+                  placeholder="Full legal name"
+                  className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2 text-xs font-medium text-[#111111] focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
+                />
+              </div>
+
+              {payoutMethod === 'upi' ? (
+                <div>
+                  <label className="block text-xs font-bold text-[#111111]">UPI ID</label>
+                  <input
+                    type="text"
+                    value={payoutUpi}
+                    onChange={(e) => setPayoutUpi(e.target.value)}
+                    placeholder="name@okaxis"
+                    className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2 font-mono text-xs font-medium text-[#111111] focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
+                  />
+                </div>
+              ) : payoutMethod === 'bank' ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-[#111111]">
+                      Bank account number
+                    </label>
+                    <input
+                      type="text"
+                      value={payoutBankAcc}
+                      onChange={(e) => setPayoutBankAcc(e.target.value)}
+                      placeholder="Account number"
+                      className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2 font-mono text-xs font-medium text-[#111111] focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#111111]">IFSC Code</label>
+                    <input
+                      type="text"
+                      value={payoutIfsc}
+                      onChange={(e) => setPayoutIfsc(e.target.value)}
+                      placeholder="HDFC0001234"
+                      className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2 font-mono text-xs font-medium uppercase text-[#111111] focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-[#111111]">
+                    Razorpay Route Linked Account ID
+                  </label>
+                  <input
+                    type="text"
+                    value={payoutRouteId}
+                    onChange={(e) => setPayoutRouteId(e.target.value)}
+                    placeholder="acc_XXXXXXXXXXXXXX"
+                    className="mt-1.5 w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2 font-mono text-xs font-medium text-[#111111] focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                disabled={savingPayout}
+                onClick={handleSavePayoutAccount}
+                className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#153E35] px-5 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-60"
+              >
+                {savingPayout && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Save Payout Account
+              </button>
+            </div>
+          </div>
+
+          {/* Per-booking Payout Ledger */}
+          <div className="overflow-x-auto rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
+            <table className="w-full min-w-[680px] text-left text-xs">
+              <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase text-[#111111]">
+                <tr>
+                  <th className="px-4 py-3 font-extrabold">Plan</th>
+                  <th className="px-4 py-3 font-extrabold">Attendee</th>
+                  <th className="px-4 py-3 font-extrabold">100% Ticket Payout</th>
+                  <th className="px-4 py-3 font-extrabold">Mode</th>
+                  <th className="px-4 py-3 font-extrabold">Status / UTR</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y-2 divide-[#111111]">
+                {payoutLedger.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center font-medium text-[#3F3B37]">
+                      No paid bookings recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  payoutLedger.map((entry) => (
+                    <tr key={entry.id} className="hover:bg-[#FAF7EE]">
+                      <td className="px-4 py-3 font-bold text-[#111111]">{entry.plan_title}</td>
+                      <td className="px-4 py-3 font-medium text-[#3F3B37]">
+                        {entry.attendee_name}
+                      </td>
+                      <td className="px-4 py-3 font-mono font-extrabold text-[#153E35]">
+                        ₹{entry.host_payout_inr.toLocaleString('en-IN')}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] font-bold text-[#111111]">
+                        {entry.payout_mode === 'razorpay_route_auto'
+                          ? 'Razorpay Route Auto-Split'
+                          : 'UPI / Bank Settlement'}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] font-bold uppercase text-[#111111]">
+                        {entry.settlement_status.replace(/_/g, ' ')}
+                        {entry.settlement_reference ? ` · ${entry.settlement_reference}` : ''}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="mt-6 space-y-3.5">
@@ -736,6 +1078,23 @@ export function DashboardPage() {
           ticketCode={ticketView.ticketCode}
         />
       )}
+
+      <UserProfileModal
+        profile={inspectedApplicant?.profile ?? null}
+        userId={inspectedApplicant?.profile.id ?? null}
+        onClose={() => setInspectedApplicant(null)}
+        pendingDecision={
+          inspectedApplicant
+            ? {
+                planTitle: inspectedApplicant.planTitle,
+                participantId: inspectedApplicant.participantId,
+                deciding: decisionBusy === inspectedApplicant.participantId,
+                onApprove: () => handleDecision(inspectedApplicant.participantId, 'approved'),
+                onDecline: () => handleDecision(inspectedApplicant.participantId, 'declined'),
+              }
+            : null
+        }
+      />
     </section>
   );
 }

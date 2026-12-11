@@ -200,7 +200,7 @@ export function PaymentCheckoutModal({
         {/* Itemized INR Breakdown */}
         <div className="mt-4 space-y-2 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 font-mono text-xs">
           <div className="flex justify-between text-[#3F3B37]">
-            <span>Host Ticket Price</span>
+            <span>Ticket Price (100% goes to Host)</span>
             <span className="font-bold text-[#111111]">
               ₹{basePriceInr.toLocaleString('en-IN')}
             </span>

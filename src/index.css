@@ -252,6 +252,38 @@ button.bg-primary:active {
   animation-delay: 360ms;
 }
 
+/* Neo-Brutalist Profile Preset Banner Patterns */
+.banner-pattern-grid {
+  background-color: #FFE58F;
+  background-image:
+    linear-gradient(to right, rgba(17, 17, 17, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.banner-pattern-botanical {
+  background-color: #153E35;
+  background-image: radial-gradient(rgba(255, 229, 143, 0.28) 2px, transparent 2px);
+  background-size: 18px 18px;
+}
+
+.banner-pattern-stripes {
+  background-color: #D9452B;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(17, 17, 17, 0.12),
+    rgba(17, 17, 17, 0.12) 10px,
+    transparent 10px,
+    transparent 20px
+  );
+}
+
+.banner-pattern-dots {
+  background-color: #FAF7EE;
+  background-image: radial-gradient(rgba(17, 17, 17, 0.2) 2px, transparent 2px);
+  background-size: 14px 14px;
+}
+
 /* Deep-link target highlight flash (2.2s) */
 @keyframes brutal-target-highlight {
   0% {

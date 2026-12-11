@@ -8,10 +8,13 @@ const corsHeaders = {
 
 type EmailEventStatus =
   | 'host_new_request'
+  | 'host_new_attendee'
   | 'request_pending'
   | 'request_approved'
   | 'approved_pending_payment'
-  | 'confirmed';
+  | 'confirmed'
+  | 'request_declined'
+  | 'plan_cancelled';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -41,20 +44,28 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+
+  const brevoApiKey = Deno.env.get('BREVO_API_KEY');
+  const brevoSenderEmail = Deno.env.get('BREVO_SENDER_EMAIL');
+  const brevoSenderName = Deno.env.get('BREVO_SENDER_NAME') ?? 'PlanMate';
+
   const resendApiKey = Deno.env.get('RESEND_API_KEY');
-  const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') ?? 'PlanMate <onboarding@resend.dev>';
+  const resendFromEmail = Deno.env.get('RESEND_FROM_EMAIL') ?? 'PlanMate <onboarding@resend.dev>';
   const appUrl = Deno.env.get('PUBLIC_APP_URL') ?? 'https://planmate-five.vercel.app';
 
   if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
     return jsonResponse({ error: 'Supabase server configuration incomplete.' }, 500);
   }
 
-  if (!resendApiKey) {
-    console.warn('[send-plan-email] RESEND_API_KEY is not configured; skipping email.');
+  const useBrevo = Boolean(brevoApiKey && brevoSenderEmail);
+  const useResend = !useBrevo && Boolean(resendApiKey);
+
+  if (!useBrevo && !useResend) {
+    console.warn('[send-plan-email] Neither Brevo nor Resend is configured; skipping email.');
     return jsonResponse({
       sent: false,
       skipped: true,
-      reason: 'RESEND_API_KEY is not configured.',
+      reason: 'Email provider secrets (BREVO_API_KEY + BREVO_SENDER_EMAIL or RESEND_API_KEY) not set.',
     });
   }
 
@@ -63,13 +74,14 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Missing Authorization header' }, 401);
   }
 
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
   const userClient = createClient(supabaseUrl, supabaseAnonKey, {
     global: { headers: { Authorization: authHeader } },
   });
   const {
     data: { user: caller },
     error: authError,
-  } = await userClient.auth.getUser();
+  } = await userClient.auth.getUser(token);
 
   if (authError || !caller) {
     return jsonResponse({ error: 'Unauthorized caller' }, 401);
@@ -96,6 +108,8 @@ Deno.serve(async (req: Request) => {
 
   const adminClient = createClient(supabaseUrl, supabaseServiceKey);
   const targetUserId = body.recipient_user_id || caller.id;
+  const isHostAlert =
+    body.status === 'host_new_request' || body.status === 'host_new_attendee';
 
   const [{ data: plan }, { data: targetAuth }, { data: participant }, { data: callerProfile }] =
     await Promise.all([
@@ -109,9 +123,9 @@ Deno.serve(async (req: Request) => {
         .from('plan_participants')
         .select('ticket_code, status')
         .eq('plan_id', body.plan_id)
-        .eq('user_id', body.status === 'host_new_request' ? caller.id : targetUserId)
+        .eq('user_id', isHostAlert ? caller.id : targetUserId)
         .maybeSingle(),
-      body.status === 'host_new_request'
+      isHostAlert
         ? adminClient
             .from('profiles')
             .select('full_name, username')
@@ -124,18 +138,12 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Plan not found' }, 404);
   }
 
-  // Authorization:
-  // - Host can notify any participant on their plan
-  // - User can notify themselves
-  // - Applicant can trigger host_new_request to plan.host_id if they have a participant record
   const isHostNotifying = caller.id === plan.host_id;
   const isSelfNotifying = caller.id === targetUserId;
-  const isApplicantNotifyingHost =
-    body.status === 'host_new_request' &&
-    targetUserId === plan.host_id &&
-    Boolean(participant);
+  const isGuestNotifyingHost =
+    isHostAlert && targetUserId === plan.host_id && Boolean(participant);
 
-  if (!isHostNotifying && !isSelfNotifying && !isApplicantNotifyingHost) {
+  if (!isHostNotifying && !isSelfNotifying && !isGuestNotifyingHost) {
     return jsonResponse({ error: 'Forbidden' }, 403);
   }
 
@@ -153,16 +161,16 @@ Deno.serve(async (req: Request) => {
   });
   const venue = [plan.location_name, plan.area, plan.city].filter(Boolean).join(', ');
   const baseUrl = appUrl.replace(/\/$/, '');
-  const planLink = `${baseUrl}/plans/${plan.id}`;
-  const dashboardLink = `${baseUrl}/dashboard`;
+  const planStatusLink = `${baseUrl}/plans/${plan.id}?focus=status`;
+  const planPaymentLink = `${baseUrl}/plans/${plan.id}?focus=payment`;
+  const planAttendeesLink = `${baseUrl}/plans/${plan.id}?focus=attendees`;
+  const inboxDeepLink = `${baseUrl}/dashboard?tab=inbox&plan=${plan.id}&focus=request`;
+  const discoverLink = `${baseUrl}/discover`;
   const ticketCode = body.ticket_code || participant?.ticket_code || null;
 
-  const applicantName =
-    body.applicant_name || callerProfile?.full_name || 'A PlanMate member';
-  const applicantUsername = body.applicant_username || callerProfile?.username || null;
-  const applicantLabel = applicantUsername
-    ? `${applicantName} (@${applicantUsername})`
-    : applicantName;
+  const actorName = body.applicant_name || callerProfile?.full_name || 'A PlanMate member';
+  const actorUsername = body.applicant_username || callerProfile?.username || null;
+  const actorLabel = actorUsername ? `${actorName} (@${actorUsername})` : actorName;
 
   let subject = `PlanMate Update: ${plan.title}`;
   let badgeLabel = 'PLANMATE UPDATE';
@@ -171,52 +179,91 @@ Deno.serve(async (req: Request) => {
   let headline = plan.title;
   let intro = '';
   let statusText = 'OPEN';
-  let ctaLabel = 'View Plan';
-  let ctaHref = planLink;
+  let ctaLabel = 'View Plan →';
+  let ctaHref = planStatusLink;
 
-  if (body.status === 'host_new_request') {
-    subject = `New join request for ${plan.title}`;
-    badgeLabel = 'HOST ACTION REQUIRED';
-    badgeBg = '#FFE58F';
-    badgeColor = '#111111';
-    headline = `New request from ${applicantName}`;
-    intro = `${applicantLabel} requested to join "${plan.title}". Review and approve or decline from your Host Inbox.`;
-    statusText = 'PENDING YOUR APPROVAL';
-    ctaLabel = 'Review in Host Inbox →';
-    ctaHref = dashboardLink;
-  } else if (body.status === 'request_pending') {
-    subject = `Request sent: ${plan.title}`;
-    badgeLabel = 'PENDING HOST APPROVAL';
-    badgeBg = '#FFE58F';
-    badgeColor = '#111111';
-    headline = plan.title;
-    intro = `Your request for "${plan.title}" has been sent and is pending host approval. You will receive an email and in-app notification the moment the host responds.`;
-    statusText = 'REQUESTED · AWAITING HOST';
-    ctaLabel = 'View Plan Status →';
-    ctaHref = planLink;
-  } else if (body.status === 'approved_pending_payment') {
-    subject = `Approved — Complete Payment: ${plan.title}`;
-    badgeLabel = '15-MIN SEAT HOLD ACTIVE';
-    badgeBg = '#FFE58F';
-    badgeColor = '#111111';
-    headline = plan.title;
-    intro =
-      'Your join request was approved! Complete checkout within 15 minutes to lock your seat.';
-    statusText = 'APPROVED PENDING PAYMENT';
-    ctaLabel = 'Complete Payment →';
-    ctaHref = planLink;
-  } else {
-    // 'request_approved' or 'confirmed'
-    subject = `You're approved for ${plan.title}!`;
-    badgeLabel = 'CONFIRMED PASS';
-    badgeBg = '#153E35';
-    badgeColor = '#FAF7EE';
-    headline = `You're approved for ${plan.title}!`;
-    intro =
-      'Your seat is confirmed! Present your QR boarding pass code at check-in and join the plan discussion.';
-    statusText = 'CONFIRMED';
-    ctaLabel = 'Open QR Pass & Plan →';
-    ctaHref = planLink;
+  switch (body.status) {
+    case 'host_new_request':
+      subject = `New join request for ${plan.title}`;
+      badgeLabel = 'HOST ACTION REQUIRED';
+      badgeBg = '#FFE58F';
+      badgeColor = '#111111';
+      headline = `New request from ${actorName}`;
+      intro = `${actorLabel} requested to join "${plan.title}". Review their profile and approve or decline from your Host Inbox.`;
+      statusText = 'PENDING YOUR APPROVAL';
+      ctaLabel = 'Review Request in Inbox →';
+      ctaHref = inboxDeepLink;
+      break;
+    case 'host_new_attendee':
+      subject = `New confirmed guest for ${plan.title}`;
+      badgeLabel = 'NEW CONFIRMED ATTENDEE';
+      badgeBg = '#153E35';
+      badgeColor = '#FAF7EE';
+      headline = `${actorName} just joined!`;
+      intro = `${actorLabel} grabbed a confirmed seat for "${plan.title}" via instant RSVP.`;
+      statusText = 'CONFIRMED ATTENDEE';
+      ctaLabel = 'View Who’s Going →';
+      ctaHref = planAttendeesLink;
+      break;
+    case 'request_pending':
+      subject = `Request sent: ${plan.title}`;
+      badgeLabel = 'REGISTRATION PENDING';
+      badgeBg = '#FFE58F';
+      badgeColor = '#111111';
+      headline = plan.title;
+      intro = `Your request for "${plan.title}" has been submitted and is pending host approval. We will email you right away when the host responds.`;
+      statusText = 'REQUESTED · AWAITING HOST';
+      ctaLabel = 'View Registration Status →';
+      ctaHref = planStatusLink;
+      break;
+    case 'approved_pending_payment':
+      subject = `Approved — Complete Payment: ${plan.title}`;
+      badgeLabel = '15-MIN SEAT HOLD ACTIVE';
+      badgeBg = '#FFE58F';
+      badgeColor = '#111111';
+      headline = plan.title;
+      intro =
+        'Your join request was approved! Complete checkout within 15 minutes to lock your seat.';
+      statusText = 'APPROVED PENDING PAYMENT';
+      ctaLabel = 'Complete Payment →';
+      ctaHref = planPaymentLink;
+      break;
+    case 'request_declined':
+      subject = `Update on your request: ${plan.title}`;
+      badgeLabel = 'REQUEST UPDATE';
+      badgeBg = '#FAF7EE';
+      badgeColor = '#111111';
+      headline = plan.title;
+      intro = `The host wasn't able to accommodate your join request for "${plan.title}" this time. Explore other upcoming plans nearby on PlanMate.`;
+      statusText = 'NOT APPROVED';
+      ctaLabel = 'Explore Open Plans →';
+      ctaHref = discoverLink;
+      break;
+    case 'plan_cancelled':
+      subject = `Cancelled: ${plan.title}`;
+      badgeLabel = 'PLAN CANCELLED';
+      badgeBg = '#D9452B';
+      badgeColor = '#FFFFFF';
+      headline = `${plan.title} was cancelled`;
+      intro = `The host has cancelled "${plan.title}". Browse upcoming sessions on PlanMate to find another activity.`;
+      statusText = 'CANCELLED';
+      ctaLabel = 'Browse Discover →';
+      ctaHref = discoverLink;
+      break;
+    case 'request_approved':
+    case 'confirmed':
+    default:
+      subject = `You're approved for ${plan.title}!`;
+      badgeLabel = 'YOU’RE IN · CONFIRMED';
+      badgeBg = '#153E35';
+      badgeColor = '#FAF7EE';
+      headline = `You're approved for ${plan.title}!`;
+      intro =
+        'Your seat is confirmed! Present your QR boarding pass code at check-in and join the plan discussion.';
+      statusText = 'CONFIRMED';
+      ctaLabel = 'Open QR Pass & Plan →';
+      ctaHref = planStatusLink;
+      break;
   }
 
   const showTicket =
@@ -252,6 +299,32 @@ Deno.serve(async (req: Request) => {
     </div>
   `;
 
+  if (useBrevo && brevoApiKey && brevoSenderEmail) {
+    const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': brevoApiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: brevoSenderName, email: brevoSenderEmail },
+        to: [{ email: recipientEmail }],
+        subject,
+        htmlContent: html,
+      }),
+    });
+
+    if (!brevoRes.ok) {
+      const errText = await brevoRes.text();
+      console.warn('[send-plan-email] Brevo API error:', errText);
+      return jsonResponse({ sent: false, provider: 'brevo', error: errText }, 502);
+    }
+
+    const brevoData = await brevoRes.json();
+    return jsonResponse({ sent: true, provider: 'brevo', messageId: brevoData.messageId ?? null });
+  }
+
   const resendRes = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -259,7 +332,7 @@ Deno.serve(async (req: Request) => {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      from: fromEmail,
+      from: resendFromEmail,
       to: [recipientEmail],
       subject,
       html,
@@ -269,9 +342,9 @@ Deno.serve(async (req: Request) => {
   if (!resendRes.ok) {
     const errText = await resendRes.text();
     console.warn('[send-plan-email] Resend API error:', errText);
-    return jsonResponse({ sent: false, error: errText }, 502);
+    return jsonResponse({ sent: false, provider: 'resend', error: errText }, 502);
   }
 
   const resendData = await resendRes.json();
-  return jsonResponse({ sent: true, id: resendData.id ?? null });
+  return jsonResponse({ sent: true, provider: 'resend', id: resendData.id ?? null });
 });

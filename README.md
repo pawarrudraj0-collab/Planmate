@@ -74,14 +74,21 @@
    7. `007_admin_users_view.sql` — `get_admin_user_stats()` admin user directory RPC
    8. `008_event_schedule_and_auto_close.sql` — `registration_deadline`, `created_at` vs `starts_at` schedule checks, `close_expired_plans()` auto-close RPC, and upgraded join/decide RPCs
    9. `009_approval_notifications.sql` — dual in-app notifications (`join_request`, `request_pending`, `request_approved`) for host and applicant
-   10. *(Optional)* `seed.sql` — sample Mumbai plans across all 5 categories (run after at least one user signs up)
+   10. `010_profile_banners_prompts_storage.sql` — profile banners, icebreaker prompts, Twitter/Website socials & `profile-media` Storage bucket
+   11. `011_split_payouts_and_razorpay_route.sql` — `host_payout_accounts` & `host_payouts` ledger separating 100% host ticket share from Convenience Fee (incl. all taxes)
+   12. *(Optional)* `seed.sql` — sample Mumbai plans across all 5 categories (run after at least one user signs up)
 
 4. **Deploy Supabase Edge Functions & Server Secrets**
    ```bash
-   supabase secrets set RAZORPAY_KEY_ID=... RAZORPAY_KEY_SECRET=... RESEND_API_KEY=... PUBLIC_APP_URL=https://planmate-five.vercel.app
+   # Razorpay + Optional Razorpay Route Auto-Split
+   supabase secrets set RAZORPAY_KEY_ID=... RAZORPAY_KEY_SECRET=... RAZORPAY_ROUTE_ENABLED=false PUBLIC_APP_URL=https://planmate-five.vercel.app
+
+   # Multi-recipient transactional emails via Brevo (recommended) or Resend fallback
+   supabase secrets set BREVO_API_KEY=... BREVO_SENDER_EMAIL=... BREVO_SENDER_NAME=PlanMate
+
    supabase functions deploy create-razorpay-order
    supabase functions deploy verify-razorpay-payment
-   supabase functions deploy send-plan-email
+   supabase functions deploy send-plan-email --no-verify-jwt
    ```
 
 5. **Run Development Server**

@@ -41,11 +41,20 @@ export type PaymentStatus =
 
 export type UserRole = 'member' | 'admin';
 
+export type PresetBannerKey = 'grid' | 'botanical' | 'stripes' | 'dots';
+
+export interface ProfilePrompt {
+  question: string;
+  answer: string;
+}
+
 export interface Profile {
   id: string;
   full_name: string | null;
   username: string | null;
   avatar_url: string | null;
+  banner_url?: string | null;
+  preset_banner?: PresetBannerKey | string | null;
   bio: string | null;
   city: string | null;
   area: string | null;
@@ -53,7 +62,10 @@ export interface Profile {
   occupation_or_college?: string | null;
   instagram_handle?: string | null;
   linkedin_url?: string | null;
+  twitter_handle?: string | null;
+  website_url?: string | null;
   languages?: string[];
+  prompts?: ProfilePrompt[];
   latitude?: number | null;
   longitude?: number | null;
   interests: ApprovedCategory[];

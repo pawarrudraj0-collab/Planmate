@@ -9,7 +9,7 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 import { validateUsername } from '../lib/geocoding';
 import { isSupabaseConfigured, supabase, supabaseConfigError } from '../lib/supabase';
-import type { ApprovedCategory, Profile } from '../types/planmate';
+import type { ApprovedCategory, Profile, ProfilePrompt } from '../types/planmate';
 
 export interface ProfileUpdatePayload {
   full_name: string;
@@ -18,11 +18,17 @@ export interface ProfileUpdatePayload {
   interests: ApprovedCategory[];
   city: string;
   area: string;
+  avatar_url?: string | null;
+  banner_url?: string | null;
+  preset_banner?: string | null;
   date_of_birth?: string | null;
   occupation_or_college?: string | null;
   instagram_handle?: string | null;
   linkedin_url?: string | null;
+  twitter_handle?: string | null;
+  website_url?: string | null;
   languages?: string[];
+  prompts?: ProfilePrompt[];
   latitude?: number | null;
   longitude?: number | null;
 }
@@ -308,6 +314,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       id: user.id,
       full_name: payload.full_name.trim(),
       username: trimmedUsername || null,
+      avatar_url: payload.avatar_url !== undefined ? payload.avatar_url : profile?.avatar_url ?? null,
       bio: payload.bio.trim() || null,
       interests: payload.interests,
       city: payload.city.trim(),
@@ -325,13 +332,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       longitude: payload.longitude ?? null,
     };
 
+    const v3Fields = {
+      ...v2Fields,
+      banner_url: payload.banner_url !== undefined ? payload.banner_url : profile?.banner_url ?? null,
+      preset_banner:
+        payload.preset_banner !== undefined ? payload.preset_banner : profile?.preset_banner ?? null,
+      twitter_handle: payload.twitter_handle?.trim().replace(/^@/, '') || null,
+      website_url: payload.website_url?.trim() || null,
+      prompts: payload.prompts ?? [],
+    };
+
     let { data, error } = await supabase
       .from('profiles')
-      .upsert(v2Fields, { onConflict: 'id' })
+      .upsert(v3Fields, { onConflict: 'id' })
       .select()
       .single();
 
-    // Graceful fallback if 006_v2_profiles_age_maps_tickets.sql hasn't been applied to Supabase yet
+    // Graceful fallback if 010 hasn't been applied yet
+    if (error && error.message.toLowerCase().includes('schema cache')) {
+      const v2Retry = await supabase
+        .from('profiles')
+        .upsert(v2Fields, { onConflict: 'id' })
+        .select()
+        .single();
+      data = v2Retry.data;
+      error = v2Retry.error;
+    }
+
+    // Graceful fallback if 006 hasn't been applied to Supabase yet
     if (error && error.message.toLowerCase().includes('schema cache')) {
       const retry = await supabase
         .from('profiles')

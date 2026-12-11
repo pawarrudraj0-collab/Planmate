@@ -27,6 +27,7 @@ Deno.serve(async (req: Request) => {
   const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const razorpayKeyId = Deno.env.get('RAZORPAY_KEY_ID');
   const razorpayKeySecret = Deno.env.get('RAZORPAY_KEY_SECRET');
+  const razorpayRouteEnabled = Deno.env.get('RAZORPAY_ROUTE_ENABLED') === 'true';
 
   if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey || !razorpayKeyId || !razorpayKeySecret) {
     return jsonResponse({ error: 'Server payment configuration is incomplete.' }, 500);
@@ -96,7 +97,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: plan, error: planErr } = await adminClient
     .from('plans')
-    .select('id, title, status, is_paid, base_price_inr, platform_fee_inr')
+    .select('id, host_id, title, status, is_paid, base_price_inr, platform_fee_inr')
     .eq('id', planId)
     .maybeSingle();
 
@@ -113,10 +114,66 @@ Deno.serve(async (req: Request) => {
   }
 
   const baseAmountInr = Number(plan.base_price_inr);
-  const platformFeeInr = Number(plan.platform_fee_inr);
-  const totalAmountInr = baseAmountInr + platformFeeInr;
-  const amountPaise = totalAmountInr * 100;
+  const convenienceFeeInr =
+    Number(plan.platform_fee_inr) > 0
+      ? Number(plan.platform_fee_inr)
+      : Math.max(15, Math.round(baseAmountInr * 0.1));
+  const totalAmountInr = baseAmountInr + convenienceFeeInr;
+  const grossPaise = Math.round(totalAmountInr * 100);
+  const hostPayoutPaise = Math.round(baseAmountInr * 100);
   const idempotencyKey = crypto.randomUUID();
+
+  // Check if host has a Razorpay Route linked account for automated 100% ticket-price split
+  const { data: hostPayoutAccount } = await adminClient
+    .from('host_payout_accounts')
+    .select('razorpay_account_id')
+    .eq('user_id', plan.host_id)
+    .maybeSingle();
+
+  const linkedAccountId = hostPayoutAccount?.razorpay_account_id?.trim() ?? '';
+  const isRouteSplit =
+    razorpayRouteEnabled && linkedAccountId.startsWith('acc_') && hostPayoutPaise > 0;
+  const payoutMode = isRouteSplit ? 'razorpay_route_auto' : 'manual_settlement';
+
+  const splitBreakdown = {
+    ticket_amount_inr: baseAmountInr,
+    convenience_fee_inr: convenienceFeeInr,
+    gross_amount_inr: totalAmountInr,
+    payout_mode: payoutMode,
+  };
+
+  const orderRequestBody: Record<string, unknown> = {
+    amount: grossPaise,
+    currency: 'INR',
+    receipt: `pm_${plan.id.slice(0, 8)}_${participant.id.slice(0, 8)}`,
+    notes: {
+      plan_id: plan.id,
+      host_id: plan.host_id,
+      participant_id: participant.id,
+      user_id: user.id,
+      idempotency_key: idempotencyKey,
+      ticket_amount_inr: String(baseAmountInr),
+      convenience_fee_inr: String(convenienceFeeInr),
+      gross_amount_inr: String(totalAmountInr),
+      payout_mode: payoutMode,
+    },
+  };
+
+  if (isRouteSplit) {
+    orderRequestBody.transfers = [
+      {
+        account: linkedAccountId,
+        amount: hostPayoutPaise,
+        currency: 'INR',
+        notes: {
+          plan_id: plan.id,
+          host_id: plan.host_id,
+          split_type: 'host_ticket_payout',
+        },
+        on_hold: false,
+      },
+    ];
+  }
 
   const basicAuth = btoa(`${razorpayKeyId}:${razorpayKeySecret}`);
   const rzpResponse = await fetch('https://api.razorpay.com/v1/orders', {
@@ -125,17 +182,7 @@ Deno.serve(async (req: Request) => {
       Authorization: `Basic ${basicAuth}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      amount: amountPaise,
-      currency: 'INR',
-      receipt: `pm_${plan.id.slice(0, 8)}_${participant.id.slice(0, 8)}`,
-      notes: {
-        plan_id: plan.id,
-        participant_id: participant.id,
-        user_id: user.id,
-        idempotency_key: idempotencyKey,
-      },
-    }),
+    body: JSON.stringify(orderRequestBody),
   });
 
   if (!rzpResponse.ok) {
@@ -151,9 +198,10 @@ Deno.serve(async (req: Request) => {
     participant_id: participant.id,
     razorpay_order_id: rzpOrder.id,
     base_amount_inr: baseAmountInr,
-    platform_fee_inr: platformFeeInr,
+    platform_fee_inr: convenienceFeeInr,
     total_amount_inr: totalAmountInr,
     status: 'created',
+    payout_mode: payoutMode,
     idempotency_key: idempotencyKey,
   });
 
@@ -166,5 +214,6 @@ Deno.serve(async (req: Request) => {
     amount_paise: rzpOrder.amount,
     currency: rzpOrder.currency,
     key_id: razorpayKeyId,
+    split_breakdown: splitBreakdown,
   });
 });

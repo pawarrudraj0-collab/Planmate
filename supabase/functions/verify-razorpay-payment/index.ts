@@ -127,7 +127,9 @@ Deno.serve(async (req: Request) => {
 
   const { data: paymentRow, error: payLookupErr } = await adminClient
     .from('payments')
-    .select('id, plan_id, user_id, participant_id, status')
+    .select(
+      'id, plan_id, user_id, participant_id, base_amount_inr, platform_fee_inr, total_amount_inr, payout_mode, status'
+    )
     .eq('razorpay_order_id', orderId)
     .maybeSingle();
 
@@ -141,7 +143,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: participantRow } = await adminClient
     .from('plan_participants')
-    .select('id, status, payment_hold_expires_at')
+    .select('id, status, payment_hold_expires_at, ticket_code')
     .eq('id', paymentRow.participant_id)
     .maybeSingle();
 
@@ -159,6 +161,8 @@ Deno.serve(async (req: Request) => {
   }
 
   const nowIso = new Date().toISOString();
+  const ticketCode =
+    participantRow.ticket_code || `PM-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
   const { error: payUpdateErr } = await adminClient
     .from('payments')
@@ -178,6 +182,7 @@ Deno.serve(async (req: Request) => {
     .update({
       status: 'confirmed',
       payment_hold_expires_at: null,
+      ticket_code: ticketCode,
     })
     .eq('id', paymentRow.participant_id)
     .eq('status', 'approved_pending_payment');
@@ -191,9 +196,34 @@ Deno.serve(async (req: Request) => {
 
   const { data: planRow } = await adminClient
     .from('plans')
-    .select('title')
+    .select('title, host_id')
     .eq('id', paymentRow.plan_id)
     .maybeSingle();
+
+  const payoutMode =
+    paymentRow.payout_mode === 'razorpay_route_auto'
+      ? 'razorpay_route_auto'
+      : 'manual_settlement';
+  const isRouteAuto = payoutMode === 'razorpay_route_auto';
+
+  if (planRow?.host_id) {
+    await adminClient.from('host_payouts').upsert(
+      {
+        plan_id: paymentRow.plan_id,
+        participant_id: paymentRow.participant_id,
+        payment_id: paymentRow.id,
+        host_id: planRow.host_id,
+        attendee_id: paymentRow.user_id,
+        gross_amount_inr: Number(paymentRow.total_amount_inr),
+        host_payout_inr: Number(paymentRow.base_amount_inr),
+        platform_fee_inr: Number(paymentRow.platform_fee_inr),
+        payout_mode: payoutMode,
+        settlement_status: isRouteAuto ? 'auto_routed' : 'ready_for_payout',
+        settled_at: isRouteAuto ? nowIso : null,
+      },
+      { onConflict: 'payment_id' }
+    );
+  }
 
   await adminClient.from('notifications').insert({
     user_id: paymentRow.user_id,
@@ -207,5 +237,6 @@ Deno.serve(async (req: Request) => {
     verified: true,
     status: 'captured',
     participant_status: 'confirmed',
+    ticket_code: ticketCode,
   });
 });

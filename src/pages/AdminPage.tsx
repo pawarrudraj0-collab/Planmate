@@ -6,6 +6,7 @@ import {
   Check,
   CreditCard,
   Flag,
+  Landmark,
   Layers,
   Loader2,
   Search,
@@ -15,6 +16,11 @@ import {
 } from 'lucide-react';
 import { UserProfileModal } from '../components/UserProfileModal';
 import { useAuth } from '../context/AuthContext';
+import {
+  adminMarkPayoutSettled,
+  fetchAllAdminHostPayouts,
+  type HostPayoutRecord,
+} from '../services/payoutService';
 import type { HostProfileSummary } from '../services/plansService';
 import {
   adminCancelFlaggedPlan,
@@ -27,7 +33,7 @@ import {
   type AdminUserActivity,
 } from '../services/safetyService';
 
-type AdminTab = 'users' | 'plans' | 'moderation' | 'transactions';
+type AdminTab = 'users' | 'plans' | 'payouts' | 'moderation' | 'transactions';
 type UserSortKey =
   | 'created_at'
   | 'events_hosted_count'
@@ -48,20 +54,24 @@ export function AdminPage() {
   const [reports, setReports] = useState<AdminReportItem[]>([]);
   const [plans, setPlans] = useState<AdminPlanOverview[]>([]);
   const [payments, setPayments] = useState<AdminPaymentOverview[]>([]);
+  const [payouts, setPayouts] = useState<HostPayoutRecord[]>([]);
+  const [utrInputs, setUtrInputs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const [modRes, userRes] = await Promise.all([
+    const [modRes, userRes, payoutsRes] = await Promise.all([
       fetchAdminModerationData(),
       fetchAdminUserDirectory(),
+      fetchAllAdminHostPayouts(),
     ]);
     setReports(modRes.reports);
     setPlans(modRes.plans);
     setPayments(modRes.payments);
     setUsers(userRes);
+    setPayouts(payoutsRes);
     setLoading(false);
   }, []);
 
@@ -187,9 +197,35 @@ export function AdminPage() {
   const totalCapturedRevenue = payments
     .filter((p) => p.status === 'captured')
     .reduce((acc, p) => acc + p.total_amount_inr, 0);
+  const totalHostTicketShare = payments
+    .filter((p) => p.status === 'captured')
+    .reduce((acc, p) => acc + p.base_amount_inr, 0);
   const totalConvenienceFees = payments
     .filter((p) => p.status === 'captured')
     .reduce((acc, p) => acc + p.platform_fee_inr, 0);
+  const pendingHostEscrow = payouts
+    .filter((p) => p.settlement_status === 'ready_for_payout' || p.settlement_status === 'pending_event')
+    .reduce((acc, p) => acc + p.host_payout_inr, 0);
+
+  const handleMarkPayoutSettled = async (payoutId: string) => {
+    if (!isAdmin) return;
+    const utr = utrInputs[payoutId]?.trim() || '';
+    if (!utr) {
+      setNotice('Enter a UTR or bank transfer reference before marking settled.');
+      return;
+    }
+    setBusyId(payoutId);
+    setNotice(null);
+    const res = await adminMarkPayoutSettled(payoutId, utr);
+    if (res.error) {
+      setNotice(res.error);
+      setBusyId(null);
+      return;
+    }
+    await loadData();
+    setNotice(`Payout marked settled (${utr}).`);
+    setBusyId(null);
+  };
 
   return (
     <section className="mx-auto max-w-[1240px] px-4 py-10 sm:px-8 md:py-14">
@@ -218,6 +254,7 @@ export function AdminPage() {
           [
             { id: 'users', label: `Users & Activity (${users.length})`, icon: Users },
             { id: 'plans', label: `Plans & Revenue (${plans.length})`, icon: Layers },
+            { id: 'payouts', label: `Host Payouts (${payouts.length})`, icon: Landmark },
             { id: 'moderation', label: `Moderation Queue (${reports.length})`, icon: Flag },
             { id: 'transactions', label: `Transactions (${payments.length})`, icon: CreditCard },
           ] as const
@@ -383,18 +420,29 @@ export function AdminPage() {
         </div>
       ) : tab === 'plans' ? (
         <div className="mt-6 space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111]">
               <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#3F3B37]">
-                Captured Ticket Volume
+                Gross Booking Volume (GMV)
               </p>
               <p className="mt-2 font-mono text-2xl font-extrabold text-[#111111]">
                 ₹{totalCapturedRevenue.toLocaleString('en-IN')}
               </p>
             </div>
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFE58F] p-5 shadow-[4px_4px_0px_#111111]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+                Host Share (100% Owed to Hosts — NOT Revenue)
+              </p>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-[#111111]">
+                ₹{totalHostTicketShare.toLocaleString('en-IN')}
+              </p>
+              <p className="mt-1 font-mono text-[11px] font-bold text-[#D9452B]">
+                Pending settlement: ₹{pendingHostEscrow.toLocaleString('en-IN')}
+              </p>
+            </div>
             <div className="rounded-[8px] border-2 border-[#111111] bg-[#153E35] p-5 text-[#FAF7EE] shadow-[4px_4px_0px_#111111]">
               <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#FFE58F]">
-                Convenience Fee (incl. all taxes)
+                Net PlanMate Revenue (Convenience Fees Only)
               </p>
               <p className="mt-2 font-mono text-2xl font-extrabold text-[#FAF7EE]">
                 ₹{totalConvenienceFees.toLocaleString('en-IN')}
@@ -440,6 +488,113 @@ export function AdminPage() {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : tab === 'payouts' ? (
+        <div className="mt-6 space-y-6">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#111111]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#3F3B37]">
+                Gross Booking Volume (GMV)
+              </p>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-[#111111]">
+                ₹{totalCapturedRevenue.toLocaleString('en-IN')}
+              </p>
+            </div>
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFE58F] p-5 shadow-[4px_4px_0px_#111111]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+                Host Escrow / Pending Settlement
+              </p>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-[#D9452B]">
+                ₹{pendingHostEscrow.toLocaleString('en-IN')}
+              </p>
+            </div>
+            <div className="rounded-[8px] border-2 border-[#111111] bg-[#153E35] p-5 text-[#FAF7EE] shadow-[4px_4px_0px_#111111]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#FFE58F]">
+                Net PlanMate Revenue (Convenience Fees Only)
+              </p>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-[#FAF7EE]">
+                ₹{totalConvenienceFees.toLocaleString('en-IN')}
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
+            <table className="w-full min-w-[820px] text-left text-xs">
+              <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase text-[#111111]">
+                <tr>
+                  <th className="px-4 py-3 font-extrabold">Plan &amp; Attendee</th>
+                  <th className="px-4 py-3 font-extrabold">Host</th>
+                  <th className="px-4 py-3 font-extrabold">Host Payout (100%)</th>
+                  <th className="px-4 py-3 font-extrabold">Convenience Fee (incl. all taxes)</th>
+                  <th className="px-4 py-3 font-extrabold">Mode &amp; Status</th>
+                  <th className="px-4 py-3 font-extrabold">Settlement Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y-2 divide-[#111111]">
+                {payouts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center font-medium text-[#3F3B37]">
+                      No host payout ledger entries yet.
+                    </td>
+                  </tr>
+                ) : (
+                  payouts.map((po) => {
+                    const needsManualSettlement =
+                      po.settlement_status === 'ready_for_payout' ||
+                      po.settlement_status === 'pending_event';
+                    return (
+                      <tr key={po.id} className="hover:bg-[#FAF7EE]">
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-[#111111]">{po.plan_title}</p>
+                          <p className="text-[11px] font-medium text-[#3F3B37]">
+                            Attendee: {po.attendee_name}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 font-bold text-[#111111]">{po.host_name}</td>
+                        <td className="px-4 py-3 font-mono font-extrabold text-[#153E35]">
+                          ₹{po.host_payout_inr.toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-semibold text-[#3F3B37]">
+                          ₹{po.platform_fee_inr.toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-[11px] font-bold uppercase text-[#111111]">
+                          <p>{po.payout_mode === 'razorpay_route_auto' ? 'Route Auto' : 'Manual'}</p>
+                          <p className="text-[#D9452B]">{po.settlement_status.replace(/_/g, ' ')}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          {needsManualSettlement ? (
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={utrInputs[po.id] ?? ''}
+                                onChange={(e) =>
+                                  setUtrInputs((prev) => ({ ...prev, [po.id]: e.target.value }))
+                                }
+                                placeholder="UTR / Ref #"
+                                className="w-28 rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] px-2 py-1 font-mono text-[11px] text-[#111111]"
+                              />
+                              <button
+                                type="button"
+                                disabled={busyId === po.id}
+                                onClick={() => handleMarkPayoutSettled(po.id)}
+                                className="brutal-btn rounded-[4px] bg-[#153E35] px-2.5 py-1 text-[11px] font-bold text-[#FAF7EE] disabled:opacity-50"
+                              >
+                                Mark Settled (UTR)
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="font-mono text-[11px] font-bold text-[#153E35]">
+                              {po.settlement_reference || po.razorpay_transfer_id || 'Auto-Routed'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -567,7 +722,11 @@ export function AdminPage() {
         </div>
       )}
 
-      <UserProfileModal profile={previewUser} onClose={() => setPreviewUser(null)} />
+      <UserProfileModal
+        profile={previewUser}
+        userId={previewUser?.id ?? null}
+        onClose={() => setPreviewUser(null)}
+      />
     </section>
   );
 }

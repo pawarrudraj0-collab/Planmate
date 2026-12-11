@@ -4,7 +4,9 @@ import {
   AlertCircle,
   Calendar,
   Check,
+  CheckCircle2,
   Image as ImageIcon,
+  Landmark,
   Loader2,
   MapPin,
   Search,
@@ -20,6 +22,13 @@ import {
   type PlaceSuggestion,
 } from '../lib/geocoding';
 import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
+import {
+  fetchHostPayoutAccount,
+  isPayoutAccountComplete,
+  upsertHostPayoutAccount,
+  type HostPayoutAccount,
+  type PayoutMethod,
+} from '../services/payoutService';
 import {
   COVER_IMAGE_PRESETS,
   calculatePlatformFeeInr,
@@ -71,7 +80,63 @@ export function CreatePlanPage() {
   const [customMaxAge, setCustomMaxAge] = useState<number>(35);
 
   const [isPaid, setIsPaid] = useState(false);
-  const [basePriceInr, setBasePriceInr] = useState(400);
+  const [basePriceInr, setBasePriceInr] = useState(500);
+
+  // Host Payout Account check & inline setup for Paid plans
+  const [payoutAccount, setPayoutAccount] = useState<HostPayoutAccount | null>(null);
+  const [payoutMethod, setPayoutMethod] = useState<PayoutMethod>('upi');
+  const [payoutHolder, setPayoutHolder] = useState('');
+  const [payoutUpi, setPayoutUpi] = useState('');
+  const [payoutBankAcc, setPayoutBankAcc] = useState('');
+  const [payoutIfsc, setPayoutIfsc] = useState('');
+  const [payoutRouteId, setPayoutRouteId] = useState('');
+  const [savingPayout, setSavingPayout] = useState(false);
+  const [payoutNotice, setPayoutNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const uid = user?.id ?? (!isConfigured ? 'preview-host-1' : null);
+    if (!uid) return;
+    let active = true;
+    fetchHostPayoutAccount(uid).then((acc) => {
+      if (!active || !acc) return;
+      setPayoutAccount(acc);
+      setPayoutMethod(acc.payout_method);
+      setPayoutHolder(acc.account_holder_name);
+      setPayoutUpi(acc.upi_id ?? '');
+      setPayoutBankAcc(acc.bank_account_number ?? '');
+      setPayoutIfsc(acc.bank_ifsc ?? '');
+      setPayoutRouteId(acc.razorpay_account_id ?? '');
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, isConfigured]);
+
+  const handleSavePayoutSetup = async () => {
+    setError(null);
+    setPayoutNotice(null);
+    const uid = user?.id ?? 'preview-host-1';
+    setSavingPayout(true);
+    try {
+      const res = await upsertHostPayoutAccount({
+        userId: uid,
+        payoutMethod,
+        accountHolderName: payoutHolder,
+        upiId: payoutUpi,
+        bankAccountNumber: payoutBankAcc,
+        bankIfsc: payoutIfsc,
+        razorpayAccountId: payoutRouteId,
+      });
+      if (res.error || !res.account) {
+        setError(res.error ?? 'Could not save payout details.');
+        return;
+      }
+      setPayoutAccount(res.account);
+      setPayoutNotice('Payout account saved! You will receive 100% of your ticket price.');
+    } finally {
+      setSavingPayout(false);
+    }
+  };
 
   const [submitting, setSubmitting] = useState<'draft' | 'open' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -783,8 +848,8 @@ export function CreatePlanPage() {
 
                   <div className="rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 font-mono text-xs shadow-[3px_3px_0px_#111111]">
                     <div className="flex justify-between text-[#3F3B37]">
-                      <span>Host Ticket Price</span>
-                      <span className="font-bold text-[#111111]">
+                      <span>You (Host) receive (100% of ticket price)</span>
+                      <span className="font-bold text-[#153E35]">
                         ₹{basePriceInr.toLocaleString('en-IN')}
                       </span>
                     </div>
@@ -795,10 +860,132 @@ export function CreatePlanPage() {
                       </span>
                     </div>
                     <div className="mt-2.5 flex justify-between border-t-2 border-[#111111] pt-2.5 text-sm font-extrabold text-[#111111]">
-                      <span>Total Participant Price</span>
+                      <span>Attendee pays</span>
                       <span>₹{totalPriceInr.toLocaleString('en-IN')}</span>
                     </div>
+                    <p className="mt-2.5 border-t border-dashed border-[#111111] pt-2 font-sans text-[11px] font-bold text-[#111111]">
+                      Attendee pays: ₹{totalPriceInr.toLocaleString('en-IN')} → You (Host) receive: ₹
+                      {basePriceInr.toLocaleString('en-IN')} (100% of ticket price) · PlanMate
+                      Convenience Fee (incl. all taxes): ₹{platformFeeInr.toLocaleString('en-IN')}
+                    </p>
                   </div>
+
+                  {/* Inline Host Payout Setup when Paid & no payout account saved */}
+                  {!isPayoutAccountComplete(payoutAccount) ? (
+                    <div className="space-y-3 rounded-[8px] border-2 border-[#111111] bg-[#FFE58F] p-4 shadow-[4px_4px_0px_#111111]">
+                      <div className="flex items-start gap-2.5">
+                        <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-[#111111]" strokeWidth={2.25} />
+                        <div>
+                          <p className="text-sm font-extrabold text-[#111111]">
+                            Host Payout Setup (Required to receive 100% of ticket price)
+                          </p>
+                          <p className="mt-0.5 text-xs font-medium text-[#111111]">
+                            Save your UPI ID, Bank account, or optional Razorpay Linked Account ID
+                            so PlanMate settles 100% of ₹{basePriceInr.toLocaleString('en-IN')} per
+                            ticket to you.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {(
+                          [
+                            { id: 'upi', label: 'UPI ID' },
+                            { id: 'bank', label: 'Bank + IFSC' },
+                            { id: 'razorpay_route', label: 'Razorpay Route (acc_...)' },
+                          ] as const
+                        ).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setPayoutMethod(m.id)}
+                            className={`rounded-[5px] border-2 border-[#111111] px-3 py-1 text-xs font-bold ${
+                              payoutMethod === m.id
+                                ? 'bg-[#153E35] text-[#FAF7EE]'
+                                : 'bg-[#FFFFFF] text-[#111111]'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={payoutHolder}
+                          onChange={(e) => setPayoutHolder(e.target.value)}
+                          placeholder="Account holder full name"
+                          className={`${inputClassName} bg-[#FFFFFF] text-xs`}
+                        />
+
+                        {payoutMethod === 'upi' ? (
+                          <input
+                            type="text"
+                            value={payoutUpi}
+                            onChange={(e) => setPayoutUpi(e.target.value)}
+                            placeholder="UPI ID (e.g. name@okaxis)"
+                            className={`${inputClassName} bg-[#FFFFFF] font-mono text-xs`}
+                          />
+                        ) : payoutMethod === 'bank' ? (
+                          <>
+                            <input
+                              type="text"
+                              value={payoutBankAcc}
+                              onChange={(e) => setPayoutBankAcc(e.target.value)}
+                              placeholder="Bank account number"
+                              className={`${inputClassName} bg-[#FFFFFF] font-mono text-xs`}
+                            />
+                            <input
+                              type="text"
+                              value={payoutIfsc}
+                              onChange={(e) => setPayoutIfsc(e.target.value)}
+                              placeholder="IFSC code (e.g. HDFC0001234)"
+                              className={`${inputClassName} bg-[#FFFFFF] font-mono text-xs uppercase`}
+                            />
+                          </>
+                        ) : (
+                          <input
+                            type="text"
+                            value={payoutRouteId}
+                            onChange={(e) => setPayoutRouteId(e.target.value)}
+                            placeholder="Razorpay Linked Account ID (acc_...)"
+                            className={`${inputClassName} bg-[#FFFFFF] font-mono text-xs`}
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-mono text-[10px] font-bold text-[#111111]">
+                          Stored privately in host_payout_accounts
+                        </span>
+                        <button
+                          type="button"
+                          disabled={savingPayout}
+                          onClick={handleSavePayoutSetup}
+                          className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#153E35] px-4 py-1.5 text-xs font-bold text-[#FAF7EE] disabled:opacity-60"
+                        >
+                          {savingPayout && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          Save Payout Details
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border-2 border-[#111111] bg-[#153E35] px-4 py-3 text-xs font-bold text-[#FAF7EE]">
+                      <span className="inline-flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-[#FFE58F]" />
+                        Payout account ready ({payoutAccount?.payout_method.toUpperCase()} ·{' '}
+                        {payoutAccount?.account_holder_name})
+                      </span>
+                      <span className="font-mono text-[11px] text-[#FFE58F]">
+                        100% ticket payout enabled
+                      </span>
+                    </div>
+                  )}
+
+                  {payoutNotice && (
+                    <p className="font-mono text-xs font-bold text-[#153E35]">{payoutNotice}</p>
+                  )}
                 </div>
               )}
 

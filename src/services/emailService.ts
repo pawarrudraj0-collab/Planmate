@@ -2,10 +2,13 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 export type PlanEmailEventStatus =
   | 'host_new_request'
+  | 'host_new_attendee'
   | 'request_pending'
   | 'request_approved'
   | 'approved_pending_payment'
-  | 'confirmed';
+  | 'confirmed'
+  | 'request_declined'
+  | 'plan_cancelled';
 
 export async function sendPlanStatusEmail(input: {
   recipientUserId: string;

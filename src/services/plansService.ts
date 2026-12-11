@@ -26,7 +26,19 @@ export type HostProfileSummary = Pick<
   | 'hosted_count'
   | 'attended_count'
 > &
-  Partial<Pick<Profile, 'bio' | 'interests'>>;
+  Partial<
+    Pick<
+      Profile,
+      | 'bio'
+      | 'interests'
+      | 'banner_url'
+      | 'preset_banner'
+      | 'date_of_birth'
+      | 'twitter_handle'
+      | 'website_url'
+      | 'prompts'
+    >
+  >;
 
 export interface PlanWithMeta extends Plan {
   host: HostProfileSummary;
@@ -772,7 +784,7 @@ export async function fetchPlanById(
     .select(
       `
       *,
-      host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, bio, city, area, occupation_or_college, instagram_handle, linkedin_url, languages, interests, hosted_count, attended_count)
+      host:profiles!plans_host_id_fkey(id, full_name, username, avatar_url, banner_url, preset_banner, bio, city, area, date_of_birth, occupation_or_college, instagram_handle, linkedin_url, twitter_handle, website_url, languages, interests, prompts, hosted_count, attended_count)
     `
     )
     .eq('id', planId)
@@ -802,7 +814,7 @@ export async function fetchPlanById(
     .select(
       `
       *,
-      profile:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, bio, city, area, occupation_or_college, instagram_handle, linkedin_url, languages, interests, hosted_count, attended_count)
+      profile:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, banner_url, preset_banner, bio, city, area, date_of_birth, occupation_or_college, instagram_handle, linkedin_url, twitter_handle, website_url, languages, interests, prompts, hosted_count, attended_count)
     `
     )
     .eq('plan_id', planId)
@@ -1159,6 +1171,28 @@ export async function requestToJoinPlan(
       status: participant.status,
       ticketCode: participant.ticket_code,
     });
+
+    if (participant.status === 'confirmed') {
+      void (async () => {
+        const [{ data: planMeta }, { data: attendeeProfile }] = await Promise.all([
+          supabase.from('plans').select('host_id').eq('id', participant.plan_id).maybeSingle(),
+          supabase
+            .from('profiles')
+            .select('full_name, username')
+            .eq('id', participant.user_id)
+            .maybeSingle(),
+        ]);
+        if (planMeta?.host_id) {
+          void sendPlanStatusEmail({
+            recipientUserId: planMeta.host_id,
+            planId: participant.plan_id,
+            status: 'host_new_attendee',
+            applicantName: attendeeProfile?.full_name ?? null,
+            applicantUsername: attendeeProfile?.username ?? null,
+          });
+        }
+      })();
+    }
   }
 
   return { participant, error: null };
@@ -1211,6 +1245,12 @@ export async function decideJoinRequest(
       status: 'approved_pending_payment',
       ticketCode: participant.ticket_code,
     });
+  } else if (participant.status === 'declined') {
+    void sendPlanStatusEmail({
+      recipientUserId: participant.user_id,
+      planId: participant.plan_id,
+      status: 'request_declined',
+    });
   }
 
   return { participant, error: null };
@@ -1230,10 +1270,29 @@ export async function cancelOrLeavePlan(
   }
 
   if (options.asHost) {
+    const targetStatus = options.nextStatus ?? 'cancelled';
     const { error } = await supabase
       .from('plans')
-      .update({ status: options.nextStatus ?? 'cancelled' })
+      .update({ status: targetStatus })
       .eq('id', planId);
+
+    if (!error && targetStatus === 'cancelled') {
+      void (async () => {
+        const { data: affected } = await supabase
+          .from('plan_participants')
+          .select('user_id')
+          .eq('plan_id', planId)
+          .eq('role', 'guest')
+          .in('status', ['requested', 'approved_pending_payment', 'confirmed']);
+        for (const row of (affected as Array<{ user_id: string }> | null) ?? []) {
+          void sendPlanStatusEmail({
+            recipientUserId: row.user_id,
+            planId,
+            status: 'plan_cancelled',
+          });
+        }
+      })();
+    }
 
     return { error: error?.message ?? null };
   }
@@ -1508,14 +1567,15 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
 
   let hostPendingRequests: HostPendingRequestItem[] = [];
   if (hostedIds.length > 0) {
-    const { data: reqRows } = await supabase
+    let { data: reqRows, error: reqErr } = await supabase
       .from('plan_participants')
       .select(
         `
         id,
         plan_id,
+        user_id,
         created_at,
-        guest:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, city, area, hosted_count, attended_count)
+        guest:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, banner_url, preset_banner, bio, city, area, date_of_birth, occupation_or_college, instagram_handle, linkedin_url, twitter_handle, website_url, languages, interests, prompts, hosted_count, attended_count)
       `
       )
       .in('plan_id', hostedIds)
@@ -1523,10 +1583,30 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
       .eq('status', 'requested')
       .order('created_at', { ascending: false });
 
+    if (reqErr) {
+      const fallbackReq = await supabase
+        .from('plan_participants')
+        .select(
+          `
+          id,
+          plan_id,
+          user_id,
+          created_at,
+          guest:profiles!plan_participants_user_id_fkey(id, full_name, username, avatar_url, bio, city, area, interests, hosted_count, attended_count)
+        `
+        )
+        .in('plan_id', hostedIds)
+        .eq('role', 'guest')
+        .eq('status', 'requested')
+        .order('created_at', { ascending: false });
+      reqRows = fallbackReq.data as typeof reqRows;
+    }
+
     hostPendingRequests = (
       (reqRows as Array<{
         id: string;
         plan_id: string;
+        user_id: string;
         created_at: string;
         guest: ParticipantWithProfile['profile'] | null;
       }> | null) ?? []
@@ -1535,8 +1615,8 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
       planId: r.plan_id,
       planTitle: titleByPlanId.get(r.plan_id) ?? 'Hosted Plan',
       guest: r.guest ?? {
-        id: 'unknown',
-        full_name: 'Member',
+        id: r.user_id,
+        full_name: 'PlanMate Member',
         username: null,
         avatar_url: null,
         city: null,
