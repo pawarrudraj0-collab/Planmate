@@ -18,6 +18,7 @@ export type PlanStatus =
   | 'open'
   | 'full'
   | 'in_progress'
+  | 'closed'
   | 'completed'
   | 'cancelled';
 
@@ -28,7 +29,8 @@ export type ParticipantStatus =
   | 'approved_pending_payment'
   | 'confirmed'
   | 'declined'
-  | 'cancelled';
+  | 'cancelled'
+  | 'expired';
 
 export type PaymentStatus =
   | 'created'
@@ -70,6 +72,7 @@ export interface Plan {
   description: string | null;
   starts_at: string;
   ends_at: string | null;
+  registration_deadline?: string | null;
   location_name: string;
   city: string;
   area: string | null;

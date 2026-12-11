@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { sendPlanStatusEmail } from './emailService';
+import { isPlanClosed } from '../lib/planLifecycle';
 import type {
   ApprovedCategory,
   ParticipantStatus,
@@ -55,6 +56,7 @@ export interface FetchPlansFilters {
   pricing?: PricingFilter;
   ageFilter?: AgeDiscoveryFilter;
   hostId?: string;
+  includeClosed?: boolean;
 }
 
 export interface FetchPeopleFilters {
@@ -71,6 +73,7 @@ export interface CreatePlanPayload {
   coverImageUrl: string;
   startsAt: string;
   endsAt?: string;
+  registrationDeadline?: string | null;
   locationName: string;
   city: string;
   area?: string;
@@ -427,10 +430,40 @@ function matchesDateWindow(startsAtIso: string, windowFilter: DateWindowFilter):
 // Public Service Functions
 // ============================================================================
 
+export async function closeExpiredPlans(): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) {
+    const nowMs = Date.now();
+    for (const plan of previewPlansStore) {
+      if ((plan.status === 'open' || plan.status === 'full') && isPlanClosed(plan, nowMs)) {
+        plan.status = 'closed';
+        const participants = previewParticipantsStore[plan.id];
+        if (participants) {
+          for (const p of participants) {
+            if (p.status === 'approved_pending_payment') {
+              p.status = 'expired';
+              p.payment_hold_expires_at = null;
+            }
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  try {
+    await supabase.rpc('close_expired_plans');
+  } catch {
+    // Non-blocking fallback if migration 008 is not applied yet
+  }
+}
+
 export async function fetchPlans(filters: FetchPlansFilters = {}): Promise<PlanWithMeta[]> {
+  await closeExpiredPlans();
+
   if (!isSupabaseConfigured || !supabase) {
     return previewPlansStore.filter((plan) => {
       if (plan.status === 'draft' || plan.status === 'cancelled') return false;
+      if (!filters.includeClosed && isPlanClosed(plan)) return false;
       if (filters.category && filters.category !== 'all' && plan.category !== filters.category) {
         return false;
       }
@@ -476,7 +509,12 @@ export async function fetchPlans(filters: FetchPlansFilters = {}): Promise<PlanW
         host:profiles!plans_host_id_fkey(${hostSelect})
       `
       )
-      .in('status', ['open', 'full', 'in_progress'])
+      .in(
+        'status',
+        filters.includeClosed
+          ? ['open', 'full', 'in_progress', 'closed']
+          : ['open', 'full', 'in_progress']
+      )
       .order('starts_at', { ascending: true });
 
     if (filters.category && filters.category !== 'all') {
@@ -574,6 +612,9 @@ export async function fetchPlans(filters: FetchPlansFilters = {}): Promise<PlanW
   });
 
   return mapped.filter((plan) => {
+    if (!filters.includeClosed && isPlanClosed(plan)) {
+      return false;
+    }
     if (filters.dateWindow && !matchesDateWindow(plan.starts_at, filters.dateWindow)) {
       return false;
     }
@@ -694,6 +735,8 @@ export async function fetchPlanById(
   planId: string,
   currentUserId?: string | null
 ): Promise<PlanDetailData | null> {
+  await closeExpiredPlans();
+
   if (!isSupabaseConfigured || !supabase) {
     const resolvedId = SAMPLE_ID_ALIAS[planId] ?? planId;
     releasePreviewExpiredHolds(resolvedId);
@@ -870,6 +913,7 @@ export async function createPlan(
       description: payload.description.trim() || null,
       starts_at: payload.startsAt,
       ends_at: payload.endsAt || null,
+      registration_deadline: payload.registrationDeadline || null,
       location_name: payload.locationName.trim(),
       city: payload.city.trim(),
       area: payload.area?.trim() || null,
@@ -924,6 +968,7 @@ export async function createPlan(
       venue_lng: payload.venueLng ?? null,
       min_age: payload.minAge ?? null,
       max_age: payload.maxAge ?? null,
+      registration_deadline: payload.registrationDeadline || null,
     })
     .select()
     .single();
@@ -963,6 +1008,13 @@ export async function requestToJoinPlan(
     const plan = previewPlansStore.find((p) => p.id === resolvedId);
     if (!plan) {
       return { participant: null, error: 'Plan not found.' };
+    }
+    if (isPlanClosed(plan)) {
+      plan.status = plan.status === 'completed' || plan.status === 'cancelled' ? plan.status : 'closed';
+      return {
+        participant: null,
+        error: 'Registrations are closed — this event has passed its deadline.',
+      };
     }
     if (plan.status === 'full' || plan.occupied_seats >= plan.capacity) {
       plan.status = 'full';
@@ -1054,7 +1106,8 @@ export async function requestToJoinPlan(
     }
     const cleaned = error.message
       .replace(/^AGE_REQUIRED:\s*/i, '')
-      .replace(/^AGE_RESTRICTED:\s*/i, '');
+      .replace(/^AGE_RESTRICTED:\s*/i, '')
+      .replace(/^EVENT_CLOSED:\s*/i, '');
     return { participant: null, error: cleaned };
   }
 
@@ -1101,7 +1154,8 @@ export async function decideJoinRequest(
     }
     const cleaned = error.message
       .replace(/^AGE_REQUIRED:\s*/i, '')
-      .replace(/^AGE_RESTRICTED:\s*/i, '');
+      .replace(/^AGE_RESTRICTED:\s*/i, '')
+      .replace(/^EVENT_CLOSED:\s*/i, '');
     return { participant: null, error: cleaned };
   }
 
@@ -1232,6 +1286,8 @@ export interface DashboardData {
 }
 
 export async function fetchDashboardData(userId: string | null): Promise<DashboardData> {
+  await closeExpiredPlans();
+
   if (!isSupabaseConfigured || !supabase || !userId) {
     const upcomingAndActive: DashboardPlanItem[] = (
       [
@@ -1247,10 +1303,10 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
           ticketCode: 'PM-HOST01',
         },
       ] satisfies DashboardPlanItem[]
-    ).filter((item) => item.plan && item.plan.status !== 'completed');
+    ).filter((item) => item.plan && !isPlanClosed(item.plan));
 
     const completedFromStore = previewPlansStore
-      .filter((p) => p.status === 'completed')
+      .filter((p) => isPlanClosed(p) && p.status !== 'cancelled')
       .map((plan) => ({
         plan,
         userRole: 'host' as const,
@@ -1342,7 +1398,7 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
       userStatus: row.status,
       ticketCode: row.ticket_code ?? null,
     };
-    if (row.plan.status === 'completed') {
+    if (isPlanClosed(row.plan) && row.plan.status !== 'cancelled') {
       completedPlans.push(item);
     } else if (row.plan.status !== 'cancelled') {
       upcomingAndActive.push(item);
@@ -1392,7 +1448,7 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
       userStatus: 'confirmed',
       ticketCode: `PM-${hp.id.slice(0, 6).toUpperCase()}`,
     };
-    if (hp.status === 'completed') {
+    if (isPlanClosed(hp)) {
       completedPlans.push(item);
     } else {
       upcomingAndActive.push(item);

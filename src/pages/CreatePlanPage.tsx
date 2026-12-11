@@ -50,6 +50,7 @@ export function CreatePlanPage() {
   const [date, setDate] = useState(defaultDateString);
   const [startTime, setStartTime] = useState('07:30');
   const [endTime, setEndTime] = useState('09:30');
+  const [registrationDeadline, setRegistrationDeadline] = useState('');
   const [locationName, setLocationName] = useState('');
   const [city, setCity] = useState('Mumbai');
   const [area, setArea] = useState('Bandra');
@@ -202,8 +203,37 @@ export function CreatePlanPage() {
       return;
     }
 
-    const startsAt = new Date(`${date}T${startTime}`).toISOString();
-    const endsAt = endTime ? new Date(`${date}T${endTime}`).toISOString() : undefined;
+    const startsAtDate = new Date(`${date}T${startTime}`);
+    if (Number.isNaN(startsAtDate.getTime()) || startsAtDate.getTime() <= Date.now()) {
+      setError('Event date and start time must be in the future.');
+      return;
+    }
+
+    const endsAtDate = endTime ? new Date(`${date}T${endTime}`) : null;
+    if (endsAtDate && endsAtDate.getTime() <= startsAtDate.getTime()) {
+      setError('Event end time must be after the start time.');
+      return;
+    }
+
+    const regDeadlineDate = registrationDeadline ? new Date(registrationDeadline) : null;
+    if (regDeadlineDate) {
+      if (Number.isNaN(regDeadlineDate.getTime())) {
+        setError('Please enter a valid registration deadline.');
+        return;
+      }
+      if (regDeadlineDate.getTime() <= Date.now()) {
+        setError('Registration deadline must be in the future.');
+        return;
+      }
+      if (regDeadlineDate.getTime() > startsAtDate.getTime()) {
+        setError('Registration deadline must be on or before the event start time.');
+        return;
+      }
+    }
+
+    const startsAt = startsAtDate.toISOString();
+    const endsAt = endsAtDate ? endsAtDate.toISOString() : undefined;
+    const registrationDeadlineIso = regDeadlineDate ? regDeadlineDate.toISOString() : null;
 
     setSubmitting(targetStatus);
     try {
@@ -215,6 +245,7 @@ export function CreatePlanPage() {
         coverImageUrl: safeCoverUrl,
         startsAt,
         endsAt,
+        registrationDeadline: registrationDeadlineIso,
         locationName,
         city,
         area,
@@ -403,11 +434,12 @@ export function CreatePlanPage() {
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <div>
                 <label htmlFor="plan-date" className="block text-xs font-bold text-[#111111]">
-                  Date
+                  Event Date
                 </label>
                 <input
                   id="plan-date"
                   type="date"
+                  min={new Date().toISOString().split('T')[0]}
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   className={`${inputClassName} mt-1.5 font-mono`}
@@ -437,6 +469,23 @@ export function CreatePlanPage() {
                   className={`${inputClassName} mt-1.5 font-mono`}
                 />
               </div>
+            </div>
+
+            <div className="mt-4">
+              <label htmlFor="plan-reg-deadline" className="block text-xs font-bold text-[#111111]">
+                Registration Cutoff / Deadline (optional)
+              </label>
+              <input
+                id="plan-reg-deadline"
+                type="datetime-local"
+                value={registrationDeadline}
+                max={date && startTime ? `${date}T${startTime}` : undefined}
+                onChange={(e) => setRegistrationDeadline(e.target.value)}
+                className={`${inputClassName} mt-1.5 font-mono`}
+              />
+              <p className="mt-1 text-[11px] font-medium text-[#3F3B37]">
+                Registrations automatically close at this cutoff (defaults to event start time if left blank).
+              </p>
             </div>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -864,6 +913,18 @@ export function CreatePlanPage() {
               <h3 className="mt-3 text-2xl font-extrabold leading-tight tracking-[-0.025em] text-[#111111]">
                 {title.trim() || 'Your plan title appears here'}
               </h3>
+
+              <div className="mt-3 rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-3 py-1.5 font-mono text-[11px] font-bold text-[#111111]">
+                Posted Today (
+                {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}) ·
+                Event on{' '}
+                {date
+                  ? new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                    })
+                  : 'TBD'}
+              </div>
 
               <div className="mt-4 space-y-2 text-xs font-semibold text-[#3F3B37]">
                 <p className="flex items-center gap-2 font-mono font-bold text-[#111111]">

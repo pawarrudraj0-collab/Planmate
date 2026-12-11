@@ -55,6 +55,7 @@ export function DiscoverPage() {
   const [dateWindow, setDateWindow] = useState<DateWindowFilter>('all');
   const [pricing, setPricing] = useState<PricingFilter>('all');
   const [ageFilter, setAgeFilter] = useState<AgeDiscoveryFilter>('all');
+  const [includeClosed, setIncludeClosed] = useState(false);
   const [hostFilterId, setHostFilterId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
@@ -126,6 +127,7 @@ export function DiscoverPage() {
         dateWindow,
         pricing,
         ageFilter,
+        includeClosed,
         hostId: hostFilterId ?? undefined,
       }).then((result) => {
         if (!active) return;
@@ -147,7 +149,7 @@ export function DiscoverPage() {
     return () => {
       active = false;
     };
-  }, [mode, category, search, cityArea, dateWindow, pricing, ageFilter, hostFilterId, user?.id]);
+  }, [mode, category, search, cityArea, dateWindow, pricing, ageFilter, includeClosed, hostFilterId, user?.id]);
 
   useEffect(() => {
     const cleanup = loadData();
@@ -184,6 +186,7 @@ export function DiscoverPage() {
     setDateWindow('all');
     setPricing('all');
     setAgeFilter('all');
+    setIncludeClosed(false);
     setHostFilterId(null);
     const params = new URLSearchParams(searchParams);
     params.delete('category');
@@ -216,6 +219,12 @@ export function DiscoverPage() {
     activeChips.push({
       label: ageFilter === 'open_all_ages' ? 'All Ages' : `Age: ${ageFilter}`,
       onClear: () => setAgeFilter('all'),
+    });
+  }
+  if (mode === 'activity-first' && includeClosed) {
+    activeChips.push({
+      label: 'Showing past / closed',
+      onClear: () => setIncludeClosed(false),
     });
   }
   if (hostFilterId) {
@@ -481,6 +490,16 @@ export function DiscoverPage() {
                 <option value="21+">21+ only</option>
               </select>
             </div>
+
+            <label className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3 py-2 text-xs font-bold text-[#111111]">
+              <input
+                type="checkbox"
+                checked={includeClosed}
+                onChange={(e) => setIncludeClosed(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[#153E35]"
+              />
+              Show past / closed
+            </label>
           </>
         )}
       </div>

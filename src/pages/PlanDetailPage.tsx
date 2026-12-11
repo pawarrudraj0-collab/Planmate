@@ -27,6 +27,7 @@ import { TicketModal } from '../components/TicketModal';
 import { UserProfileModal } from '../components/UserProfileModal';
 import { useAuth } from '../context/AuthContext';
 import { buildGoogleMapsEmbedUrl } from '../lib/geocoding';
+import { formatPostedDate, isPlanClosed } from '../lib/planLifecycle';
 import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { completePlan } from '../services/feedbackService';
@@ -185,6 +186,12 @@ export function PlanDetailPage() {
   const effectiveStatus = currentEffectiveStatus;
   const isHost = Boolean((user && user.id === plan.host_id) || (!isConfigured && previewAsHost));
   const isDiscussionUnlocked = isHost || effectiveStatus === 'confirmed';
+  const isClosed = isPlanClosed(plan);
+  const effectivePlanStatus =
+    isClosed && plan.status !== 'completed' && plan.status !== 'cancelled'
+      ? 'closed'
+      : plan.status;
+  const postedDateLabel = formatPostedDate(plan.created_at);
   const isAtCapacity = plan.status === 'full' || plan.occupied_seats >= plan.capacity;
   const spotsLeft = Math.max(0, plan.capacity - plan.occupied_seats);
   const fillPercent = Math.min(100, Math.round((plan.occupied_seats / Math.max(1, plan.capacity)) * 100));
@@ -312,9 +319,9 @@ export function PlanDetailPage() {
   };
 
   const statusBadgeClass =
-    plan.status === 'open'
+    effectivePlanStatus === 'open'
       ? 'bg-[#153E35] text-[#FAF7EE]'
-      : plan.status === 'full'
+      : effectivePlanStatus === 'full' || effectivePlanStatus === 'closed'
         ? 'bg-[#D9452B] text-[#FFFFFF]'
         : 'bg-[#FFE58F] text-[#111111]';
 
@@ -486,8 +493,13 @@ export function PlanDetailPage() {
               <span
                 className={`rounded-[4px] border-2 border-[#111111] px-3 py-1 font-mono text-xs font-bold uppercase ${statusBadgeClass}`}
               >
-                {plan.status}
+                {effectivePlanStatus}
               </span>
+              {postedDateLabel && (
+                <span className="rounded-[4px] border border-[#111111] bg-[#FAF7EE] px-2.5 py-1 font-mono text-[11px] font-bold text-[#3F3B37]">
+                  Posted {postedDateLabel}
+                </span>
+              )}
             </div>
 
             {!isHost && (
@@ -519,6 +531,17 @@ export function PlanDetailPage() {
                     {formattedStartTime}
                     {formattedEndTime ? ` – ${formattedEndTime}` : ''}
                   </p>
+                  {plan.registration_deadline && (
+                    <p className="mt-1 font-mono text-[11px] font-bold text-[#D9452B]">
+                      Closes{' '}
+                      {new Date(plan.registration_deadline).toLocaleString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -667,7 +690,11 @@ export function PlanDetailPage() {
                 </span>
               </div>
 
-              {!user && isConfigured ? (
+              {isClosed && effectiveStatus !== 'confirmed' ? (
+                <div className="mt-4 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-4 text-xs font-bold text-[#111111]">
+                  Registrations Closed — Event Date Passed
+                </div>
+              ) : !user && isConfigured ? (
                 <div className="mt-4 flex flex-col items-start justify-between gap-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 sm:flex-row sm:items-center">
                   <p className="text-sm font-medium text-[#3F3B37]">
                     Sign in to request a seat or RSVP for this plan.
@@ -889,7 +916,8 @@ export function PlanDetailPage() {
                   )}
                   {(plan.status === 'open' ||
                     plan.status === 'full' ||
-                    plan.status === 'in_progress') && (
+                    plan.status === 'in_progress' ||
+                    effectivePlanStatus === 'closed') && (
                     <>
                       <button
                         type="button"
@@ -899,14 +927,16 @@ export function PlanDetailPage() {
                       >
                         {actionBusy === 'status-completed' ? 'Completing…' : 'Mark Completed'}
                       </button>
-                      <button
-                        type="button"
-                        disabled={actionBusy === 'status-cancelled'}
-                        onClick={() => handleHostStatusChange('cancelled')}
-                        className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-1.5 text-xs font-bold text-[#D9452B]"
-                      >
-                        Cancel Plan
-                      </button>
+                      {effectivePlanStatus !== 'closed' && (
+                        <button
+                          type="button"
+                          disabled={actionBusy === 'status-cancelled'}
+                          onClick={() => handleHostStatusChange('cancelled')}
+                          className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-1.5 text-xs font-bold text-[#D9452B]"
+                        >
+                          Cancel Plan
+                        </button>
+                      )}
                     </>
                   )}
                   {plan.status === 'completed' && (

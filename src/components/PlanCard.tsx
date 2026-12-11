@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, MapPin, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { formatPostedDate, isPlanClosed } from '../lib/planLifecycle';
 import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import { formatAgeCriteriaLabel, type PlanWithMeta } from '../services/plansService';
 import type { SamplePlan } from '../types/plan';
@@ -64,12 +65,14 @@ export function PlanCard({ plan, isAttending = false }: PlanCardProps) {
 
   const formatMoney = (amount: number) => `₹${amount.toLocaleString('en-IN')}`;
 
+  const isClosed = !legacy && isPlanClosed(plan);
   const spotsTaken = legacy ? plan.spotsTaken : plan.occupied_seats;
   const capacity = Math.max(1, plan.capacity);
   const spotsLeft = Math.max(0, capacity - spotsTaken);
-  const isFull = spotsLeft === 0 || (!legacy && plan.status === 'full');
+  const isFull = !isClosed && (spotsLeft === 0 || (!legacy && plan.status === 'full'));
   const fillPercent = Math.min(100, Math.round((spotsTaken / capacity) * 100));
-  const fillColorClass = isFull || spotsLeft <= 2 ? 'bg-[#D9452B]' : 'bg-[#153E35]';
+  const fillColorClass = isClosed || isFull || spotsLeft <= 2 ? 'bg-[#D9452B]' : 'bg-[#153E35]';
+  const postedDate = !legacy ? formatPostedDate(plan.created_at) : null;
 
   const hostName = legacy ? plan.host.name : plan.host.full_name || 'PlanMate Host';
   const hostSecondary = legacy
@@ -113,6 +116,11 @@ export function PlanCard({ plan, isAttending = false }: PlanCardProps) {
 
         {/* Top-Right Status & Age Tags */}
         <div className="absolute right-3 top-3 flex flex-wrap justify-end gap-1.5">
+          {isClosed && (
+            <span className="rounded-[4px] border-2 border-[#111111] bg-[#D9452B] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#FFFFFF] shadow-[2px_2px_0px_#111111]">
+              CLOSED
+            </span>
+          )}
           {isHosting && (
             <span className="rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111]">
               HOSTING
@@ -178,8 +186,8 @@ export function PlanCard({ plan, isAttending = false }: PlanCardProps) {
             <span>
               {padTwo(spotsTaken)} / {padTwo(capacity)} SPOTS
             </span>
-            <span className={isFull || spotsLeft <= 2 ? 'text-[#D9452B]' : 'text-[#153E35]'}>
-              {isFull ? 'FULL' : `${spotsLeft} LEFT`}
+            <span className={isClosed || isFull || spotsLeft <= 2 ? 'text-[#D9452B]' : 'text-[#153E35]'}>
+              {isClosed ? 'CLOSED' : isFull ? 'FULL' : `${spotsLeft} LEFT`}
             </span>
           </div>
           <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-[3px] border-2 border-[#111111] bg-[#FAF7EE]">
@@ -195,10 +203,11 @@ export function PlanCard({ plan, isAttending = false }: PlanCardProps) {
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] font-mono text-xs font-bold text-[#111111]">
             {hostInitials}
           </span>
-          <div className="min-w-0 leading-tight">
+          <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-xs font-bold text-[#111111]">{hostName}</p>
             <p className="truncate font-mono text-[11px] font-medium text-[#3F3B37]">
               {hostSecondary}
+              {postedDate ? ` · Posted ${postedDate}` : ''}
             </p>
           </div>
         </div>
@@ -226,12 +235,14 @@ export function PlanCard({ plan, isAttending = false }: PlanCardProps) {
           <Link
             to={`/plans/${id}`}
             className={`brutal-btn inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-3.5 py-2 font-mono text-xs font-bold ${
-              isFull
+              isClosed || isFull
                 ? 'bg-[#FAF7EE] text-[#3F3B37]'
                 : 'bg-[#D9452B] text-[#FFFFFF]'
             }`}
           >
-            {isFull ? (
+            {isClosed ? (
+              'Closed'
+            ) : isFull ? (
               'Full'
             ) : (
               <>

@@ -322,7 +322,7 @@ export function DashboardPage() {
               : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
           }`}
         >
-          Past &amp; Completed Plans ({data.completedPlans.length})
+          Past &amp; Closed ({data.completedPlans.length})
         </button>
       </div>
 
@@ -489,9 +489,9 @@ export function DashboardPage() {
         <div className="mt-6 space-y-3.5">
           {data.completedPlans.length === 0 ? (
             <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-10 text-center shadow-[4px_4px_0px_#111111]">
-              <p className="text-2xl font-extrabold text-[#111111]">No completed plans yet</p>
+              <p className="text-2xl font-extrabold text-[#111111]">No past or closed plans yet</p>
               <p className="mt-1 text-sm font-medium text-[#3F3B37]">
-                Once an activity is marked completed, you can leave peer recognition feedback here.
+                Closed events and completed activities will appear here.
               </p>
             </div>
           ) : (
@@ -505,8 +505,14 @@ export function DashboardPage() {
                     <span className="rounded-[4px] border border-[#111111] bg-[#111111] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#FAF7EE]">
                       {plan.category}
                     </span>
-                    <span className="rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase text-[#111111]">
-                      Completed · {userRole}
+                    <span
+                      className={`rounded-[4px] border border-[#111111] px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase ${
+                        plan.status === 'completed'
+                          ? 'bg-[#FFE58F] text-[#111111]'
+                          : 'bg-[#D9452B] text-[#FFFFFF]'
+                      }`}
+                    >
+                      {plan.status === 'completed' ? 'Completed' : 'Closed · Past'} · {userRole}
                     </span>
                   </div>
                   <h2 className="mt-2.5 text-xl font-extrabold text-[#111111] sm:text-2xl">
@@ -533,14 +539,23 @@ export function DashboardPage() {
                       View QR Pass
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => openFeedbackForPlan(plan.id, plan.title)}
-                    className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#153E35] px-4 py-2 text-xs font-bold text-[#FAF7EE]"
-                  >
-                    <Award className="h-3.5 w-3.5 text-[#FFE58F]" strokeWidth={2.25} />
-                    Leave Feedback
-                  </button>
+                  {plan.status === 'completed' ? (
+                    <button
+                      type="button"
+                      onClick={() => openFeedbackForPlan(plan.id, plan.title)}
+                      className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#153E35] px-4 py-2 text-xs font-bold text-[#FAF7EE]"
+                    >
+                      <Award className="h-3.5 w-3.5 text-[#FFE58F]" strokeWidth={2.25} />
+                      Leave Feedback
+                    </button>
+                  ) : userRole === 'host' ? (
+                    <Link
+                      to={`/plans/${plan.id}`}
+                      className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFE58F] px-4 py-2 text-xs font-bold text-[#111111]"
+                    >
+                      Mark Completed →
+                    </Link>
+                  ) : null}
                   <Link
                     to={`/plans/${plan.id}`}
                     className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
