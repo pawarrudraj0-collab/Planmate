@@ -357,7 +357,7 @@ export function CreatePlanPage() {
         </p>
 
         {/* Dayzi-Inspired Section-Step Jump Pills */}
-        <div className="mt-5 flex flex-wrap gap-2.5">
+        <div className="mt-5 flex flex-nowrap snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:pb-0">
           {[
             { href: '#step-basics', label: '01 Basics' },
             { href: '#step-schedule', label: '02 Schedule & Maps Pin' },
@@ -366,7 +366,7 @@ export function CreatePlanPage() {
             <a
               key={pill.href}
               href={pill.href}
-              className={`rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 font-mono text-xs font-bold shadow-[3px_3px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 ${
+              className={`snap-start inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 font-mono text-xs font-bold shadow-[3px_3px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 sm:min-h-0 ${
                 idx === 0
                   ? 'bg-[#FFE58F] text-[#111111]'
                   : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
@@ -792,7 +792,7 @@ export function CreatePlanPage() {
               </div>
 
               {/* Pricing Mode */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => handleTogglePaid(false)}

@@ -50,13 +50,32 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
 
-  body {
+  body,
+  #root {
     margin: 0;
     background-color: var(--bg-canvas);
     color: var(--ink);
-    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  @media (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 
   ::selection {
@@ -71,13 +90,14 @@
 
 .reveal {
   opacity: 0;
-  translate: 0 26px;
-  transition: opacity 0.8s var(--ease-dayzi), translate 0.8s var(--ease-dayzi);
+  transform: translate3d(0, 22px, 0);
+  transition: opacity 0.55s var(--ease-dayzi), transform 0.55s var(--ease-dayzi);
+  will-change: transform, opacity;
 }
 
 .reveal.is-visible {
   opacity: 1;
-  translate: 0 0;
+  transform: translate3d(0, 0, 0);
 }
 
 .delay-1 {
@@ -94,7 +114,7 @@
 
 @keyframes ticker-scroll {
   to {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
@@ -107,6 +127,7 @@
 .ticker-track {
   display: flex;
   width: max-content;
+  will-change: transform;
   animation: ticker-scroll 60s linear infinite;
 }
 
@@ -127,19 +148,18 @@
   border: var(--border-ink);
   box-shadow: var(--shadow-brutal);
   transition:
-    transform 160ms var(--ease-dayzi),
-    box-shadow 160ms var(--ease-dayzi),
-    background-color 160ms var(--ease-dayzi),
-    color 160ms var(--ease-dayzi);
+    transform 180ms var(--ease-dayzi),
+    background-color 180ms var(--ease-dayzi),
+    color 180ms var(--ease-dayzi);
 }
 
 .brutal-btn:hover {
-  transform: translate(-2px, -2px);
+  transform: translate3d(-2px, -2px, 0);
   box-shadow: var(--shadow-brutal-lg);
 }
 
 .brutal-btn:active {
-  transform: translate(2px, 2px);
+  transform: translate3d(2px, 2px, 0);
   box-shadow: 2px 2px 0px #111111;
 }
 
@@ -147,13 +167,15 @@
   background-color: var(--bg-surface);
   border: var(--border-ink);
   box-shadow: var(--shadow-brutal);
-  transition:
-    transform 180ms var(--ease-dayzi),
-    box-shadow 180ms var(--ease-dayzi);
+  transition: transform 200ms var(--ease-dayzi);
+}
+
+.brutal-card-interactive {
+  will-change: transform;
 }
 
 .brutal-card-interactive:hover {
-  transform: translate(-2px, -2px);
+  transform: translate3d(-2px, -2px, 0);
   box-shadow: var(--shadow-brutal-lg);
 }
 
@@ -284,116 +306,131 @@ button.bg-primary:active {
   background-size: 14px 14px;
 }
 
-/* Deep-link target highlight flash (2.2s) */
+/* Deep-link target highlight flash (2.2s, GPU-composited pseudo-ring) */
 @keyframes brutal-target-highlight {
   0% {
-    box-shadow: 0 0 0 0 rgba(217, 69, 43, 0.85), 6px 6px 0px #111111;
-    border-color: #D9452B;
-    background-color: #FFE58F;
+    opacity: 0;
+    transform: scale3d(0.985, 0.985, 1);
   }
-  30% {
-    box-shadow: 0 0 0 6px rgba(255, 229, 143, 0.9), 6px 6px 0px #D9452B;
-    border-color: #D9452B;
+  20% {
+    opacity: 1;
+    transform: scale3d(1.01, 1.01, 1);
   }
-  70% {
-    box-shadow: 0 0 0 4px rgba(217, 69, 43, 0.35), 5px 5px 0px #111111;
-    border-color: #111111;
+  65% {
+    opacity: 0.85;
+    transform: scale3d(1, 1, 1);
   }
   100% {
-    box-shadow: 5px 5px 0px #111111;
-    border-color: #111111;
+    opacity: 0;
+    transform: scale3d(1, 1, 1);
   }
 }
 
 .brutal-target-highlight {
-  animation: brutal-target-highlight 2.2s var(--ease-dayzi) 1;
+  position: relative;
 }
 
-/* Luma-style Neo-Brutalist Registration Takeover Animations */
+.brutal-target-highlight::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 3px solid #D9452B;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: brutal-target-highlight 2.2s var(--ease-dayzi) 1 both;
+}
+
+/* Luma-style Neo-Brutalist Registration Takeover Animations (GPU-only) */
 @keyframes brutal-pop-in {
   0% {
-    transform: scale(0.4);
+    transform: scale3d(0.4, 0.4, 1);
     opacity: 0;
   }
   70% {
-    transform: scale(1.07);
+    transform: scale3d(1.07, 1.07, 1);
     opacity: 1;
   }
   100% {
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
     opacity: 1;
   }
 }
 
 @keyframes brutal-fade-up {
   0% {
-    transform: translateY(10px);
+    transform: translate3d(0, 10px, 0);
     opacity: 0;
   }
   100% {
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
 }
 
 @keyframes brutal-ripple-once {
   0% {
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
     opacity: 0.9;
   }
   100% {
-    transform: scale(1.75);
+    transform: scale3d(1.75, 1.75, 1);
     opacity: 0;
   }
 }
 
 @keyframes brutal-hourglass-breathe {
   0%, 100% {
-    transform: rotate(0deg) scale(1);
+    transform: rotate(0deg) scale3d(1, 1, 1);
   }
   50% {
-    transform: rotate(12deg) scale(1.05);
+    transform: rotate(12deg) scale3d(1.05, 1.05, 1);
   }
 }
 
 @keyframes brutal-confetti-burst {
   0% {
-    transform: translate(0, 0) rotate(0deg) scale(0.4);
+    transform: translate3d(0, 0, 0) rotate(0deg) scale3d(0.4, 0.4, 1);
     opacity: 1;
   }
   75% {
     opacity: 1;
   }
   100% {
-    transform: translate(var(--tx, 0px), var(--ty, 0px)) rotate(var(--rot, 90deg)) scale(0.9);
+    transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0) rotate(var(--rot, 90deg)) scale3d(0.9, 0.9, 1);
     opacity: 0;
   }
 }
 
 .brutal-pop-in {
-  animation: brutal-pop-in 0.42s var(--ease-dayzi) both;
+  will-change: transform, opacity;
+  animation: brutal-pop-in 0.36s var(--ease-dayzi) both;
 }
 
 .brutal-fade-up {
-  animation: brutal-fade-up 0.38s var(--ease-dayzi) both;
+  will-change: transform, opacity;
+  animation: brutal-fade-up 0.32s var(--ease-dayzi) both;
 }
 
 .brutal-ripple-once {
-  animation: brutal-ripple-once 0.95s var(--ease-dayzi) 1 both;
+  will-change: transform, opacity;
+  animation: brutal-ripple-once 0.9s var(--ease-dayzi) 1 both;
 }
 
 .brutal-hourglass-breathe {
+  will-change: transform;
   animation: brutal-hourglass-breathe 2.6s ease-in-out infinite;
 }
 
 .brutal-confetti-piece {
-  animation: brutal-confetti-burst 0.9s var(--ease-dayzi) both;
+  will-change: transform, opacity;
+  animation: brutal-confetti-burst 0.85s var(--ease-dayzi) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal {
     opacity: 1;
-    translate: 0 0;
+    transform: none;
     transition: none;
   }
 
@@ -401,7 +438,7 @@ button.bg-primary:active {
   .emblem-spin,
   .brutal-pulse-ring,
   .brutal-wait-dot,
-  .brutal-target-highlight,
+  .brutal-target-highlight::after,
   .brutal-pop-in,
   .brutal-fade-up,
   .brutal-ripple-once,

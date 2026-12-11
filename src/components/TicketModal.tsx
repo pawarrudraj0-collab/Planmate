@@ -54,9 +54,9 @@ export function TicketModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="ticket-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px] print:static print:bg-white print:p-0"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-[2px] sm:p-4 print:static print:bg-white print:p-0"
     >
-      <div className="w-full max-w-md overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[8px_8px_0px_#111111] print:max-w-full print:shadow-none">
+      <div className="max-h-[90dvh] w-full max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[8px_8px_0px_#111111] sm:max-w-md print:max-h-none print:max-w-full print:shadow-none">
         {/* Top Cover Strip */}
         <div className="relative h-32 w-full overflow-hidden border-b-2 border-[#111111] bg-[#FFE58F]">
           <img src={coverUrl} alt={plan.title} className="h-full w-full object-cover" />
@@ -71,7 +71,7 @@ export function TicketModal({
             type="button"
             onClick={onClose}
             aria-label="Close ticket modal"
-            className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FFFFFF] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 print:hidden"
+            className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 sm:right-4 sm:top-4 sm:h-9 sm:w-9 print:hidden"
           >
             <X className="h-4 w-4" strokeWidth={2.5} />
           </button>
@@ -137,8 +137,15 @@ export function TicketModal({
               </div>
             </div>
 
-            <div className="shrink-0 rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] p-2.5 shadow-[4px_4px_0px_#111111]">
-              <QRCodeSVG value={qrPayload} size={104} level="M" bgColor="#FFFFFF" fgColor="#111111" />
+            <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] p-2 shadow-[4px_4px_0px_#111111] sm:h-32 sm:w-32 sm:p-2.5">
+              <QRCodeSVG
+                value={qrPayload}
+                size={112}
+                level="M"
+                bgColor="#FFFFFF"
+                fgColor="#111111"
+                className="h-full w-full"
+              />
             </div>
           </div>
 

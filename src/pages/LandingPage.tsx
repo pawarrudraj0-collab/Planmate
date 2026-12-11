@@ -169,7 +169,7 @@ export function LandingPage() {
                 <span>PLANMATE · INDIA&apos;S SOCIAL PLAN ENGINE</span>
               </div>
 
-              <h1 className="mt-6 text-[clamp(2.6rem,7vw,5.1rem)] font-extrabold leading-[0.96] tracking-[-0.035em] text-[#111111]">
+              <h1 className="mt-6 text-[2.35rem] font-extrabold leading-[1.02] tracking-[-0.035em] text-[#111111] sm:text-6xl lg:text-7xl">
                 Stop waiting on the group chat.{' '}
                 <span className="mt-1 inline-block border-2 border-[#111111] bg-[#FFE58F] px-3 pb-1 pt-0.5 shadow-[5px_5px_0px_#111111]">
                   Show up.

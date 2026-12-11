@@ -370,7 +370,9 @@ export function PlanDiscussion({
                         })}
                       </span>
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-[#111111]">{msg.content}</p>
+                    <p className="mt-1 break-words text-sm leading-relaxed text-[#111111]">
+                      {msg.content}
+                    </p>
                   </div>
                 </div>
               ))
@@ -398,7 +400,7 @@ export function PlanDiscussion({
               </label>
             )}
 
-            <div className="flex gap-2.5">
+            <div className="flex flex-col gap-2.5 sm:flex-row">
               <input
                 type="text"
                 value={draft}
@@ -409,12 +411,12 @@ export function PlanDiscussion({
                     : 'Write a message to the group...'
                 }
                 aria-label="Plan discussion message"
-                className="flex-1 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
+                className="min-h-[44px] flex-1 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
-                className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#D9452B] px-5 py-2.5 text-xs font-bold text-[#FFFFFF] disabled:opacity-50"
+                className="brutal-btn inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#D9452B] px-5 py-2.5 text-xs font-bold text-[#FFFFFF] disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" strokeWidth={2.25} />
                 Send

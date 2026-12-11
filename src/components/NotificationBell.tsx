@@ -140,11 +140,11 @@ export function NotificationBell() {
         onClick={() => setOpen((prev) => !prev)}
         aria-label={`Notifications (${unreadCount} unread)`}
         aria-expanded={open}
-        className="relative flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-ink-muted transition-colors hover:border-ink/30 hover:text-ink"
+        className="relative flex h-11 w-11 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 md:h-9 md:w-9"
       >
-        <Bell className="h-4 w-4" strokeWidth={1.75} />
+        <Bell className="h-4 w-4" strokeWidth={2} />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-accent px-1 font-mono text-[10px] font-semibold text-white">
+          <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#111111] bg-[#D9452B] px-1 font-mono text-[10px] font-bold text-[#FFFFFF]">
             {unreadCount}
           </span>
         )}
@@ -154,25 +154,25 @@ export function NotificationBell() {
         <div
           role="region"
           aria-label="Notifications drawer"
-          className="absolute right-0 z-50 mt-2 w-80 sm:w-96 overflow-hidden rounded-2xl border border-border bg-card shadow-lg"
+          className="fixed left-3 right-3 top-[4.5rem] z-50 overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[6px_6px_0px_#111111] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
         >
-          <div className="flex items-center justify-between border-b border-border bg-surface/60 px-4 py-3">
-            <span className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
+          <div className="flex items-center justify-between border-b-2 border-[#111111] bg-[#FFE58F] px-4 py-3">
+            <span className="font-mono text-xs font-extrabold uppercase tracking-wider text-[#111111]">
               Notifications
             </span>
             {unreadCount > 0 && (
               <button
                 type="button"
                 onClick={handleMarkAll}
-                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                className="inline-flex min-h-[32px] items-center gap-1 text-xs font-bold text-[#153E35] hover:underline"
               >
-                <CheckCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <CheckCheck className="h-3.5 w-3.5" strokeWidth={2.25} />
                 Mark all read
               </button>
             )}
           </div>
 
-          <div className="max-h-80 divide-y divide-border overflow-y-auto">
+          <div className="max-h-[72dvh] divide-y-2 divide-[#111111] overflow-y-auto overscroll-contain sm:max-h-80">
             {items.length === 0 ? (
               <p className="p-6 text-center text-xs text-ink-muted">
                 No notifications yet.

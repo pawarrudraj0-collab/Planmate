@@ -264,9 +264,9 @@ export function EditProfileModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-profile-modal-title"
-      className="fixed inset-0 z-[9990] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[9990] flex items-end justify-center bg-black/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[8px_8px_0px_#111111]">
+      <div className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[12px] border-2 border-[#111111] bg-[#FFFFFF] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[8px_8px_0px_#111111] sm:rounded-[8px] sm:p-6">
         <div className="flex items-start justify-between gap-4 border-b-2 border-[#111111] pb-4">
           <div>
             <span className="inline-block rounded-[4px] border border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]">
@@ -284,7 +284,7 @@ export function EditProfileModal({
             type="button"
             onClick={onClose}
             aria-label="Close edit profile modal"
-            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 sm:h-9 sm:w-9"
           >
             <X className="h-4 w-4" strokeWidth={2.5} />
           </button>

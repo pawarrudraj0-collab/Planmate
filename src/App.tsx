@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -22,6 +22,7 @@ export function App() {
               <Route path="/" element={<LandingPage />} />
               <Route path="/discover" element={<DiscoverPage />} />
               <Route path="/plans/new" element={<CreatePlanPage />} />
+              <Route path="/create" element={<Navigate to="/plans/new" replace />} />
               <Route path="/plans/:id" element={<PlanDetailPage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/auth" element={<AuthPage />} />

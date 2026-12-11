@@ -214,7 +214,7 @@ export function PlanCard({ plan, isAttending = false }: PlanCardProps) {
 
         {/* Footer Split: Transparent INR Pricing + Tactile CTA */}
         <div className="mt-auto pt-4">
-          <div className="flex items-center justify-between gap-3 border-t-2 border-dashed border-[#111111] pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t-2 border-dashed border-[#111111] pt-3.5">
           <div className="min-w-0">
             {isFree ? (
               <span className="inline-block rounded-[4px] border border-[#111111] bg-[#153E35] px-2.5 py-1 font-mono text-xs font-bold text-[#FAF7EE]">
@@ -234,7 +234,7 @@ export function PlanCard({ plan, isAttending = false }: PlanCardProps) {
 
           <Link
             to={`/plans/${id}`}
-            className={`brutal-btn inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-3.5 py-2 font-mono text-xs font-bold ${
+            className={`brutal-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[6px] px-3.5 py-2 font-mono text-xs font-bold sm:min-h-0 ${
               isClosed || isFull
                 ? 'bg-[#FAF7EE] text-[#3F3B37]'
                 : 'bg-[#D9452B] text-[#FFFFFF]'

@@ -146,6 +146,8 @@ export function DashboardPage() {
       setTab(tabParam);
     } else if (tabParam === 'hosting' || tabParam === 'attending') {
       setTab('upcoming');
+    } else if (tabParam === 'profile') {
+      setEditProfileOpen(true);
     }
   }, [tabParam, notifParam]);
 
@@ -394,19 +396,19 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs (Horizontal Snap-Scroll on Mobile) */}
       <div
         id="host-inbox-panel"
         role="tablist"
         aria-label="Dashboard sections"
-        className="mt-8 flex flex-wrap gap-2.5 border-b-2 border-[#111111] pb-4"
+        className="mt-8 flex flex-nowrap snap-x snap-mandatory gap-2.5 overflow-x-auto border-b-2 border-[#111111] pb-4 [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible"
       >
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'upcoming'}
           onClick={() => setTab('upcoming')}
-          className={`rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all ${
+          className={`snap-start min-h-[44px] shrink-0 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all sm:min-h-0 ${
             tab === 'upcoming'
               ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
               : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
@@ -420,7 +422,7 @@ export function DashboardPage() {
           role="tab"
           aria-selected={tab === 'requested'}
           onClick={() => setTab('requested')}
-          className={`inline-flex items-center gap-1.5 rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all ${
+          className={`snap-start inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all sm:min-h-0 ${
             tab === 'requested'
               ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
               : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
@@ -435,7 +437,7 @@ export function DashboardPage() {
           role="tab"
           aria-selected={tab === 'inbox'}
           onClick={() => setTab('inbox')}
-          className={`inline-flex items-center gap-1.5 rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all ${
+          className={`snap-start inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all sm:min-h-0 ${
             tab === 'inbox'
               ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
               : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
@@ -450,7 +452,7 @@ export function DashboardPage() {
           role="tab"
           aria-selected={tab === 'payouts'}
           onClick={() => setTab('payouts')}
-          className={`inline-flex items-center gap-1.5 rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all ${
+          className={`snap-start inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all sm:min-h-0 ${
             tab === 'payouts'
               ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
               : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
@@ -465,7 +467,7 @@ export function DashboardPage() {
           role="tab"
           aria-selected={tab === 'completed'}
           onClick={() => setTab('completed')}
-          className={`rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all ${
+          className={`snap-start min-h-[44px] shrink-0 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all sm:min-h-0 ${
             tab === 'completed'
               ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
               : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
@@ -716,7 +718,7 @@ export function DashboardPage() {
                         planTitle: req.planTitle,
                       })
                     }
-                    className="brutal-btn rounded-[6px] bg-[#FFE58F] px-3.5 py-2 text-xs font-bold text-[#111111]"
+                    className="brutal-btn min-h-[44px] rounded-[6px] bg-[#FFE58F] px-3.5 py-2 text-xs font-bold text-[#111111] sm:min-h-0"
                   >
                     View Profile
                   </button>
@@ -724,7 +726,7 @@ export function DashboardPage() {
                     type="button"
                     disabled={decisionBusy === req.participantId}
                     onClick={() => handleDecision(req.participantId, 'declined')}
-                    className="brutal-btn inline-flex items-center gap-1 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111] disabled:opacity-50"
+                    className="brutal-btn inline-flex min-h-[44px] items-center gap-1 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111] disabled:opacity-50 sm:min-h-0"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={2.25} />
                     Decline
@@ -733,7 +735,7 @@ export function DashboardPage() {
                     type="button"
                     disabled={decisionBusy === req.participantId}
                     onClick={() => handleDecision(req.participantId, 'approved')}
-                    className="brutal-btn inline-flex items-center gap-1 rounded-[6px] bg-[#153E35] px-4 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-50"
+                    className="brutal-btn inline-flex min-h-[44px] items-center gap-1 rounded-[6px] bg-[#153E35] px-4 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-50 sm:min-h-0"
                   >
                     {decisionBusy === req.participantId ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -920,9 +922,10 @@ export function DashboardPage() {
           </div>
 
           {/* Per-booking Payout Ledger */}
-          <div className="overflow-x-auto rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <div className="overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
             <table className="w-full min-w-[680px] text-left text-xs">
-              <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase text-[#111111]">
+              <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase whitespace-nowrap text-[#111111]">
                 <tr>
                   <th className="px-4 py-3 font-extrabold">Plan</th>
                   <th className="px-4 py-3 font-extrabold">Attendee</th>
@@ -962,6 +965,7 @@ export function DashboardPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       ) : (

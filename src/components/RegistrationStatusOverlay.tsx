@@ -54,14 +54,14 @@ export function RegistrationStatusOverlay({
       aria-modal="true"
       aria-label={isConfirmed ? 'Registration confirmed' : 'Registration pending'}
       onClick={onClose}
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#FAF7EE]/96 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#FAF7EE]/96 px-5 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] backdrop-blur-sm"
     >
       {/* Top-right Brutalist Close Button */}
       <button
         type="button"
         onClick={onClose}
         aria-label="Close registration status"
-        className="brutal-btn fixed right-5 top-5 z-10 flex h-11 w-11 items-center justify-center rounded-[8px] bg-[#FFFFFF] text-[#111111]"
+        className="brutal-btn fixed right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-[8px] bg-[#FFFFFF] text-[#111111]"
       >
         <X className="h-5 w-5" strokeWidth={2.5} />
       </button>

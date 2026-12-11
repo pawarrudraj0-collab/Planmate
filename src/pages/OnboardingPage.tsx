@@ -227,7 +227,7 @@ export function OnboardingPage() {
     'w-full rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#3F3B37]/65 transition-all focus:border-[#D9452B] focus:bg-[#FFFFFF] focus:shadow-[0_0_0_3px_rgba(217,69,43,0.22)] focus:outline-none';
 
   return (
-    <section className="mx-auto max-w-[780px] px-4 py-12 sm:px-6 md:py-16">
+    <section className="mx-auto max-w-[780px] px-4 py-6 sm:px-6 md:py-16">
       {/* Dayzi-Style Segmented Progress Header */}
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-2" aria-label={`Onboarding step ${step} of 3`}>

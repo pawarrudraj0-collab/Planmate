@@ -244,11 +244,11 @@ export function AdminPage() {
         )}
       </div>
 
-      {/* Tabs */}
+      {/* Tabs (Horizontal Snap-Scroll on Mobile) */}
       <div
         role="tablist"
         aria-label="Admin sections"
-        className="mt-6 flex flex-wrap gap-2.5 border-b-2 border-[#111111] pb-4"
+        className="mt-6 flex flex-nowrap snap-x snap-mandatory gap-2.5 overflow-x-auto border-b-2 border-[#111111] pb-4 [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible"
       >
         {(
           [
@@ -268,7 +268,7 @@ export function AdminPage() {
               role="tab"
               aria-selected={active}
               onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-1.5 rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all ${
+              className={`snap-start inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-4 py-2 text-xs font-bold transition-all sm:min-h-0 ${
                 active
                   ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
                   : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
@@ -314,9 +314,10 @@ export function AdminPage() {
             </p>
           </div>
 
-          <div className="overflow-x-auto rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <div className="overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
             <table className="w-full min-w-[760px] text-left text-xs">
-              <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase text-[#111111]">
+              <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase whitespace-nowrap text-[#111111]">
                 <tr>
                   <th className="px-4 py-3 font-extrabold">User</th>
                   <th className="px-4 py-3 font-extrabold">Location</th>
@@ -416,6 +417,7 @@ export function AdminPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       ) : tab === 'plans' ? (
@@ -450,9 +452,10 @@ export function AdminPage() {
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <div className="overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
             <table className="w-full min-w-[700px] text-left text-xs">
-              <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase text-[#111111]">
+              <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase whitespace-nowrap text-[#111111]">
                 <tr>
                   <th className="px-4 py-3 font-extrabold">Plan</th>
                   <th className="px-4 py-3 font-extrabold">Host</th>
@@ -490,6 +493,7 @@ export function AdminPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       ) : tab === 'payouts' ? (
@@ -676,9 +680,10 @@ export function AdminPage() {
           )}
         </div>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
+        <div className="-mx-4 mt-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div className="overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0px_#111111]">
           <table className="w-full min-w-[640px] text-left text-xs">
-            <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase text-[#111111]">
+            <thead className="border-b-2 border-[#111111] bg-[#FFE58F] font-mono uppercase whitespace-nowrap text-[#111111]">
               <tr>
                 <th className="px-4 py-3 font-extrabold">Plan</th>
                 <th className="px-4 py-3 font-extrabold">Order ID</th>
@@ -719,6 +724,7 @@ export function AdminPage() {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

@@ -365,11 +365,11 @@ export function DiscoverPage() {
       )}
 
       {/* Category Filter Pills (Mobile Horizontal Snap Track, Wrapped on >=980px) */}
-      <div className="mt-6 flex flex-nowrap snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[980px]:flex-wrap min-[980px]:overflow-visible min-[980px]:pb-0">
+      <div className="mt-6 flex flex-nowrap snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[980px]:flex-wrap min-[980px]:overflow-visible min-[980px]:pb-0">
         <button
           type="button"
           onClick={() => handleCategoryChange('all')}
-          className={`snap-start shrink-0 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
+          className={`snap-start min-h-[44px] shrink-0 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold transition-all duration-150 sm:min-h-0 ${
             category === 'all'
               ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
               : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'
@@ -383,7 +383,7 @@ export function DiscoverPage() {
             key={cat}
             type="button"
             onClick={() => handleCategoryChange(cat)}
-            className={`snap-start shrink-0 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
+            className={`snap-start min-h-[44px] shrink-0 whitespace-nowrap rounded-[6px] border-2 border-[#111111] px-3.5 py-1.5 text-xs font-bold transition-all duration-150 sm:min-h-0 ${
               category === cat
                 ? 'bg-[#153E35] text-[#FAF7EE] shadow-[3px_3px_0px_#111111]'
                 : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#FFE58F]'

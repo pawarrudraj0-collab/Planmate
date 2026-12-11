@@ -416,7 +416,7 @@ export function PlanDetailPage() {
         : 'bg-[#FFE58F] text-[#111111]';
 
   return (
-    <section className="mx-auto max-w-[1240px] px-4 py-10 sm:px-8 md:py-14">
+    <section className="mx-auto max-w-[1240px] px-4 pb-24 pt-8 sm:px-8 md:py-14">
       <Link
         to="/discover"
         className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
@@ -436,7 +436,7 @@ export function PlanDetailPage() {
                 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=900&q=80'
               }
               alt={plan.title}
-              className="aspect-[4/5] w-full object-cover"
+              className="aspect-[4/3] max-h-[380px] w-full object-cover sm:aspect-[4/5] sm:max-h-none"
             />
             <div
               aria-hidden="true"
@@ -1300,6 +1300,81 @@ export function PlanDetailPage() {
             : null
         }
       />
+
+      {/* Sticky Mobile Bottom Action Bar */}
+      {!isHost && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t-2 border-[#111111] bg-[#FAF7EE] px-4 py-2.5 md:hidden">
+          <div className="mx-auto flex max-w-md items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate font-mono text-xs font-extrabold text-[#111111]">
+                {plan.is_paid ? `₹${totalPrice.toLocaleString('en-IN')}` : 'FREE'}
+              </p>
+              <p className="truncate font-mono text-[10px] font-bold text-[#3F3B37]">
+                {isClosed
+                  ? 'Registrations Closed'
+                  : isAtCapacity
+                    ? 'Plan Full'
+                    : `${spotsLeft} spots left`}
+              </p>
+            </div>
+
+            {isClosed && effectiveStatus !== 'confirmed' ? (
+              <span className="inline-flex min-h-[44px] shrink-0 items-center rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] px-3.5 font-mono text-xs font-bold text-[#111111]">
+                Closed
+              </span>
+            ) : !user && isConfigured ? (
+              <Link
+                to="/auth"
+                className="brutal-btn inline-flex min-h-[44px] shrink-0 items-center rounded-[6px] bg-[#D9452B] px-4 text-xs font-bold text-[#FFFFFF]"
+              >
+                Sign in to Join
+              </Link>
+            ) : effectiveStatus === 'requested' ? (
+              <a
+                href="#plan-status-section"
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] px-3.5 font-mono text-xs font-extrabold text-[#111111]"
+              >
+                Pending Approval
+              </a>
+            ) : effectiveStatus === 'approved_pending_payment' ? (
+              <button
+                type="button"
+                onClick={() => setCheckoutOpen(true)}
+                className="brutal-btn inline-flex min-h-[44px] shrink-0 items-center rounded-[6px] bg-[#D9452B] px-4 text-xs font-bold text-[#FFFFFF]"
+              >
+                Pay ₹{totalPrice.toLocaleString('en-IN')}
+              </button>
+            ) : effectiveStatus === 'confirmed' ? (
+              <button
+                type="button"
+                onClick={() => setTicketOpen(true)}
+                className="brutal-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[6px] bg-[#FFE58F] px-4 text-xs font-bold text-[#111111]"
+              >
+                <Ticket className="h-3.5 w-3.5" strokeWidth={2.25} />
+                View QR Pass
+              </button>
+            ) : isAtCapacity || plan.status !== 'open' ? (
+              <span className="inline-flex min-h-[44px] shrink-0 items-center rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] px-3.5 font-mono text-xs font-bold text-[#3F3B37]">
+                {isAtCapacity ? 'Full' : plan.status}
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={actionBusy === 'join'}
+                onClick={handleJoinRequest}
+                className="brutal-btn inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[6px] bg-[#D9452B] px-4 text-xs font-bold text-[#FFFFFF] disabled:opacity-60"
+              >
+                {actionBusy === 'join' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {plan.requires_approval
+                  ? 'Request to Join'
+                  : plan.is_paid
+                    ? 'Instant Book & Pay'
+                    : 'Instant Book'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <TicketModal
         isOpen={ticketOpen}

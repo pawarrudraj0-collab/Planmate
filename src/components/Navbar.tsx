@@ -126,15 +126,32 @@ export function Navbar() {
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 md:hidden">
+        <div className="flex items-center gap-2 md:hidden">
           <NotificationBell />
+
+          {user ? (
+            <Link
+              to="/dashboard?tab=profile"
+              aria-label="Open profile"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] font-mono text-xs font-extrabold text-[#111111] shadow-[2px_2px_0px_#111111]"
+            >
+              {initials}
+            </Link>
+          ) : (
+            <Link
+              to="/auth"
+              className="inline-flex min-h-[44px] shrink-0 items-center rounded-[6px] border-2 border-[#111111] bg-[#D9452B] px-3 text-xs font-bold text-[#FFFFFF] shadow-[2px_2px_0px_#111111]"
+            >
+              Sign in
+            </Link>
+          )}
 
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label="Toggle navigation menu"
             aria-expanded={mobileOpen}
-            className="flex h-10 w-10 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] text-[#111111] shadow-[3px_3px_0px_#111111]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] text-[#111111] shadow-[3px_3px_0px_#111111]"
           >
             {mobileOpen ? (
               <X className="h-5 w-5" strokeWidth={2.25} />

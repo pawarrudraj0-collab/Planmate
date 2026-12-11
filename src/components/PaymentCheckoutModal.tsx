@@ -158,9 +158,9 @@ export function PaymentCheckoutModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="checkout-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-[2px] sm:p-4"
     >
-      <div className="w-full max-w-md rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-6 shadow-[8px_8px_0px_#111111]">
+      <div className="max-h-[90dvh] w-full max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-5 shadow-[8px_8px_0px_#111111] sm:max-w-md sm:p-6">
         <div className="flex items-start justify-between gap-4 border-b-2 border-[#111111] pb-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#111111] shadow-[2px_2px_0px_#111111]">
@@ -178,7 +178,7 @@ export function PaymentCheckoutModal({
             type="button"
             onClick={onClose}
             aria-label="Close payment modal"
-            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 sm:h-9 sm:w-9"
           >
             <X className="h-4 w-4" strokeWidth={2.5} />
           </button>

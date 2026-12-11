@@ -133,13 +133,13 @@ export function UserProfileModal({
       aria-modal="true"
       aria-labelledby="user-profile-modal-title"
       onClick={onClose}
-      className="fixed inset-0 z-[9990] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[9990] flex items-end justify-center bg-black/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[8px_8px_0px_#111111]"
+        className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[12px] border-2 border-[#111111] bg-[#FFFFFF] shadow-[8px_8px_0px_#111111] sm:rounded-[8px]"
       >
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overscroll-contain">
           {/* Cover Banner */}
           <div
             className={`relative h-28 w-full border-b-2 border-[#111111] ${
@@ -158,7 +158,7 @@ export function UserProfileModal({
               type="button"
               onClick={onClose}
               aria-label="Close profile modal"
-              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-[4px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5"
+              className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 sm:h-9 sm:w-9"
             >
               <X className="h-4 w-4" strokeWidth={2.5} />
             </button>
@@ -349,7 +349,7 @@ export function UserProfileModal({
 
         {/* Sticky Footer: Host Pending Decision OR Close / View Hosted Plans */}
         {pendingDecision ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-[#111111] bg-[#FFE58F] px-6 py-4">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t-2 border-[#111111] bg-[#FFE58F] px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
             <div className="min-w-0">
               <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]">
                 Pending Request For
@@ -366,7 +366,7 @@ export function UserProfileModal({
                   await pendingDecision.onDecline();
                   onClose();
                 }}
-                className="brutal-btn inline-flex items-center gap-1 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111] disabled:opacity-50"
+                className="brutal-btn inline-flex min-h-[44px] items-center gap-1 rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111] disabled:opacity-50 sm:min-h-0"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={2.25} />
                 Decline
@@ -378,7 +378,7 @@ export function UserProfileModal({
                   await pendingDecision.onApprove();
                   onClose();
                 }}
-                className="brutal-btn inline-flex items-center gap-1 rounded-[6px] bg-[#153E35] px-4 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-50"
+                className="brutal-btn inline-flex min-h-[44px] items-center gap-1 rounded-[6px] bg-[#153E35] px-4 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-50 sm:min-h-0"
               >
                 {pendingDecision.deciding ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -390,7 +390,7 @@ export function UserProfileModal({
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-end gap-2.5 border-t-2 border-[#111111] bg-[#FAF7EE] px-6 py-4">
+          <div className="flex shrink-0 items-center justify-end gap-2.5 border-t-2 border-[#111111] bg-[#FAF7EE] px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
             {onViewHostedPlans && merged?.id && (
               <button
                 type="button"
@@ -398,7 +398,7 @@ export function UserProfileModal({
                   onViewHostedPlans(merged.id);
                   onClose();
                 }}
-                className="brutal-btn rounded-[6px] bg-[#153E35] px-5 py-2 text-xs font-bold text-[#FAF7EE]"
+                className="brutal-btn min-h-[44px] rounded-[6px] bg-[#153E35] px-5 py-2 text-xs font-bold text-[#FAF7EE] sm:min-h-0"
               >
                 View hosted plans
               </button>
@@ -406,7 +406,7 @@ export function UserProfileModal({
             <button
               type="button"
               onClick={onClose}
-              className="brutal-btn rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111]"
+              className="brutal-btn min-h-[44px] rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111] sm:min-h-0"
             >
               Close
             </button>
