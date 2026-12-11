@@ -36,7 +36,7 @@ import {
 type DiscoveryTab = 'activity-first' | 'people-first';
 
 export function DiscoverPage() {
-  const { user } = useAuth();
+  const { user, blockedUserIds } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initialMode: DiscoveryTab =
@@ -231,8 +231,13 @@ export function DiscoverPage() {
     activeChips.push({ label: 'Filtered by host', onClear: () => setHostFilterId(null) });
   }
 
-  const visiblePlans = plans.filter((p) => !blockedIds.includes(p.host_id));
-  const visiblePeople = people.filter((person) => !blockedIds.includes(person.id));
+  const allBlockedIds = useMemo(
+    () => Array.from(new Set([...blockedIds, ...blockedUserIds])),
+    [blockedIds, blockedUserIds]
+  );
+
+  const visiblePlans = plans.filter((p) => !allBlockedIds.includes(p.host_id));
+  const visiblePeople = people.filter((person) => !allBlockedIds.includes(person.id));
 
   return (
     <section className="mx-auto max-w-[1240px] px-4 py-10 sm:px-8 md:py-14">

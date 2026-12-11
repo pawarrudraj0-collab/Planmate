@@ -1033,7 +1033,7 @@ export async function requestToJoinPlan(
       plan.status = 'full';
       return {
         participant: null,
-        error: 'Someone just grabbed the last spot—this plan is now full.',
+        error: 'This plan has reached full capacity.',
         isPlanFull: true,
       };
     }
@@ -1122,7 +1122,7 @@ export async function requestToJoinPlan(
     if (isPlanFullErrorMessage(error.message)) {
       return {
         participant: null,
-        error: 'Someone just grabbed the last spot—this plan is now full.',
+        error: 'This plan has reached full capacity.',
         isPlanFull: true,
       };
     }
@@ -1219,7 +1219,7 @@ export async function decideJoinRequest(
     if (isPlanFullErrorMessage(error.message)) {
       return {
         participant: null,
-        error: 'Someone just grabbed the last spot—this plan is now full.',
+        error: 'This plan has reached full capacity.',
         isPlanFull: true,
       };
     }
@@ -1633,4 +1633,173 @@ export async function fetchDashboardData(userId: string | null): Promise<Dashboa
     hostPendingRequests,
     completedPlans,
   };
+}
+
+export interface UpdatePlanDetailsPayload {
+  existingPlan: PlanWithMeta;
+  confirmedCount: number;
+  title: string;
+  description: string;
+  category: ApprovedCategory;
+  coverImageUrl: string | null;
+  startsAt: string;
+  endsAt: string | null;
+  registrationDeadline: string | null;
+  locationName: string;
+  area: string | null;
+  city: string;
+  mapUrl: string | null;
+  capacity: number;
+  minAge: number | null;
+  maxAge: number | null;
+  requiresApproval: boolean;
+}
+
+export async function updatePlanDetails(
+  payload: UpdatePlanDetailsPayload
+): Promise<{ plan: PlanWithMeta | null; changes: string[]; error: string | null }> {
+  const prev = payload.existingPlan;
+
+  if (payload.capacity < Math.max(2, payload.confirmedCount)) {
+    return {
+      plan: null,
+      changes: [],
+      error: `Capacity cannot be lower than confirmed participants (${payload.confirmedCount}).`,
+    };
+  }
+
+  const changes: string[] = [];
+  if (payload.title !== prev.title) {
+    changes.push(`Title updated to "${payload.title}"`);
+  }
+  if (payload.category !== prev.category) {
+    changes.push(`Category changed to ${payload.category}`);
+  }
+  if (new Date(payload.startsAt).getTime() !== new Date(prev.starts_at).getTime()) {
+    const formatted = new Date(payload.startsAt).toLocaleString('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    changes.push(`Date/time changed to ${formatted}`);
+  }
+  if (
+    payload.locationName !== prev.location_name ||
+    (payload.area ?? null) !== (prev.area ?? null) ||
+    payload.city !== prev.city
+  ) {
+    changes.push(
+      `Location updated to ${[payload.locationName, payload.area, payload.city]
+        .filter(Boolean)
+        .join(', ')}`
+    );
+  }
+  if (payload.capacity !== prev.capacity) {
+    changes.push(
+      payload.capacity > prev.capacity
+        ? `Capacity increased to ${payload.capacity} spots`
+        : `Capacity adjusted to ${payload.capacity} spots`
+    );
+  }
+  if (payload.description !== (prev.description ?? '')) {
+    changes.push('Description updated');
+  }
+  if ((payload.registrationDeadline ?? null) !== (prev.registration_deadline ?? null)) {
+    changes.push('Registration deadline updated');
+  }
+
+  const shouldReopen =
+    prev.status === 'full' &&
+    payload.capacity > prev.occupied_seats &&
+    !isPlanClosed({ ...prev, starts_at: payload.startsAt, registration_deadline: payload.registrationDeadline });
+
+  const nextStatus: PlanStatus = shouldReopen ? 'open' : prev.status;
+
+  if (!isSupabaseConfigured || !supabase) {
+    const target = previewPlansStore.find((p) => p.id === prev.id);
+    if (target) {
+      target.title = payload.title;
+      target.description = payload.description || null;
+      target.category = payload.category;
+      target.cover_image_url = payload.coverImageUrl;
+      target.starts_at = payload.startsAt;
+      target.ends_at = payload.endsAt;
+      target.registration_deadline = payload.registrationDeadline;
+      target.location_name = payload.locationName;
+      target.area = payload.area;
+      target.city = payload.city;
+      target.map_url = payload.mapUrl;
+      target.capacity = payload.capacity;
+      target.min_age = payload.minAge;
+      target.max_age = payload.maxAge;
+      target.requires_approval = payload.requiresApproval;
+      target.status = nextStatus;
+    }
+    if (changes.length > 0) {
+      addPreviewNotification({
+        type: 'plan_updated',
+        title: `Plan Updated: ${payload.title}`,
+        body: changes.join(' · '),
+        link: `/plans/${prev.id}?focus=status`,
+      });
+    }
+    return { plan: target ?? prev, changes, error: null };
+  }
+
+  const coreUpdate = {
+    title: payload.title,
+    description: payload.description || null,
+    category: payload.category,
+    cover_image_url: payload.coverImageUrl,
+    starts_at: payload.startsAt,
+    ends_at: payload.endsAt,
+    location_name: payload.locationName,
+    area: payload.area,
+    city: payload.city,
+    map_url: payload.mapUrl,
+    capacity: payload.capacity,
+    requires_approval: payload.requiresApproval,
+    status: nextStatus,
+  };
+
+  let { error } = await supabase
+    .from('plans')
+    .update({
+      ...coreUpdate,
+      min_age: payload.minAge,
+      max_age: payload.maxAge,
+      registration_deadline: payload.registrationDeadline,
+    })
+    .eq('id', prev.id);
+
+  if (error && error.message.toLowerCase().includes('schema cache')) {
+    const retry = await supabase.from('plans').update(coreUpdate).eq('id', prev.id);
+    error = retry.error;
+  }
+
+  if (error) {
+    return { plan: null, changes: [], error: error.message };
+  }
+
+  if (changes.length > 0) {
+    try {
+      await supabase.rpc('notify_plan_updated', {
+        p_plan_id: prev.id,
+        p_changes_summary: changes.join(' · '),
+      });
+    } catch {
+      // Non-blocking if migration 012 is not applied yet
+    }
+
+    void sendPlanStatusEmail({
+      planId: prev.id,
+      status: 'plan_updated',
+      changes,
+    });
+  }
+
+  const refreshed = await fetchPlanById(prev.id, prev.host_id);
+  return { plan: refreshed?.plan ?? null, changes, error: null };
 }

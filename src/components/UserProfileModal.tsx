@@ -8,9 +8,11 @@ import {
   Globe,
   Loader2,
   MapPin,
+  ShieldOff,
   Sparkles,
   X,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { sanitizeHttpUrl } from '../lib/sanitizeUrl';
 import type { HostProfileSummary } from '../services/plansService';
 import { fetchPublicProfileById } from '../services/profileService';
@@ -30,6 +32,7 @@ interface UserProfileModalProps {
   onClose: () => void;
   onViewHostedPlans?: (userId: string) => void;
   pendingDecision?: PendingDecisionAction | null;
+  onBlocked?: (blockedUserId: string) => void;
 }
 
 function getInitials(name: string | null | undefined): string {
@@ -74,15 +77,22 @@ export function UserProfileModal({
   onClose,
   onViewHostedPlans,
   pendingDecision,
+  onBlocked,
 }: UserProfileModalProps) {
+  const { user, isUserBlocked, blockHost, unblockHost } = useAuth();
   const targetUserId = userId || profile?.id || null;
   const isOpen = Boolean(profile || userId);
 
   const [hydratedProfile, setHydratedProfile] = useState<Profile | null>(null);
   const [hydrating, setHydrating] = useState(false);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [blockError, setBlockError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen || !targetUserId || targetUserId === 'unknown') {
+    setConfirmBlock(false);
+    setBlockError(null);
+    if (!isOpen || !targetUserId || targetUserId === 'unknown' || isUserBlocked(targetUserId)) {
       setHydratedProfile(null);
       setHydrating(false);
       return;
@@ -101,9 +111,79 @@ export function UserProfileModal({
     return () => {
       active = false;
     };
-  }, [isOpen, targetUserId]);
+  }, [isOpen, targetUserId, isUserBlocked]);
 
   if (!isOpen) return null;
+
+  const isTargetBlocked = Boolean(targetUserId && isUserBlocked(targetUserId));
+  const canBlockTarget = Boolean(
+    targetUserId && targetUserId !== 'unknown' && targetUserId !== user?.id
+  );
+
+  if (isTargetBlocked && targetUserId) {
+    return createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-profile-blocked-title"
+        onClick={onClose}
+        className="fixed inset-0 z-[9990] flex items-end justify-center bg-black/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-md rounded-t-[12px] border-2 border-[#111111] bg-[#FFFFFF] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[8px_8px_0px_#111111] sm:rounded-[8px] sm:pb-6"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-[#111111]">
+              <ShieldOff className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+              Host Blocked
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close blocked profile modal"
+              className="flex h-11 w-11 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] text-[#111111] shadow-[2px_2px_0px_#111111] sm:h-9 sm:w-9"
+            >
+              <X className="h-4 w-4" strokeWidth={2.5} />
+            </button>
+          </div>
+          <h2
+            id="user-profile-blocked-title"
+            className="mt-4 text-2xl font-extrabold text-[#111111]"
+          >
+            Host Blocked
+          </h2>
+          <p className="mt-2 text-sm font-medium leading-relaxed text-[#3F3B37]">
+            You have blocked this host, so their profile, bio, and hosted events are hidden from
+            you.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5">
+            <button
+              type="button"
+              disabled={blockBusy}
+              onClick={async () => {
+                setBlockBusy(true);
+                await unblockHost(targetUserId);
+                setBlockBusy(false);
+              }}
+              className="brutal-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] bg-[#153E35] px-4 py-2 text-xs font-bold text-[#FAF7EE] disabled:opacity-50 sm:min-h-0"
+            >
+              {blockBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Unblock Host
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="brutal-btn min-h-[44px] rounded-[6px] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#111111] sm:min-h-0"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    );
+  }
 
   const merged: HostProfileSummary | Profile | null = hydratedProfile
     ? { ...(profile ?? {}), ...hydratedProfile }
@@ -340,6 +420,62 @@ export function UserProfileModal({
                       <Globe className="h-3.5 w-3.5 text-[#153E35]" strokeWidth={2.25} />
                       Website / GitHub
                     </a>
+                  )}
+                </div>
+              )}
+
+              {/* Block Host Control */}
+              {canBlockTarget && (
+                <div className="border-t-2 border-dashed border-[#111111] pt-4">
+                  {!confirmBlock ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBlock(true)}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] px-3 py-1.5 text-xs font-bold text-[#D9452B] hover:bg-[#FFE58F]"
+                    >
+                      <ShieldOff className="h-3.5 w-3.5" strokeWidth={2.25} />
+                      Block Host
+                    </button>
+                  ) : (
+                    <div className="space-y-2.5 rounded-[6px] border-2 border-[#111111] bg-[#FFE58F] p-3.5">
+                      <p className="text-xs font-bold leading-relaxed text-[#111111]">
+                        Block this host? You won&apos;t see their hosted events or profile. You can
+                        unblock anytime from your Dashboard.
+                      </p>
+                      {blockError && (
+                        <p className="font-mono text-[11px] font-bold text-[#D9452B]">
+                          {blockError}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={blockBusy}
+                          onClick={async () => {
+                            if (!targetUserId) return;
+                            setBlockBusy(true);
+                            const res = await blockHost(targetUserId);
+                            setBlockBusy(false);
+                            if (res.error) {
+                              setBlockError(res.error);
+                              return;
+                            }
+                            onBlocked?.(targetUserId);
+                          }}
+                          className="brutal-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] bg-[#D9452B] px-3.5 py-1.5 text-xs font-bold text-[#FFFFFF] sm:min-h-0"
+                        >
+                          {blockBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          Confirm Block
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmBlock(false)}
+                          className="brutal-btn min-h-[44px] rounded-[6px] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-bold text-[#111111] sm:min-h-0"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
               )}

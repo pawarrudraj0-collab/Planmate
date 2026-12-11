@@ -9,6 +9,11 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 import { validateUsername } from '../lib/geocoding';
 import { isSupabaseConfigured, supabase, supabaseConfigError } from '../lib/supabase';
+import {
+  blockUserAccount,
+  fetchBlockedUsers,
+  unblockUserAccount,
+} from '../services/blockService';
 import type { ApprovedCategory, Profile, ProfilePrompt } from '../types/planmate';
 
 export interface ProfileUpdatePayload {
@@ -54,6 +59,11 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<Profile | null>;
   updateProfile: (payload: ProfileUpdatePayload) => Promise<AuthResult>;
+  blockedUserIds: string[];
+  isUserBlocked: (targetUserId?: string | null) => boolean;
+  blockHost: (targetUserId: string) => Promise<{ error: string | null }>;
+  unblockHost: (targetUserId: string) => Promise<{ error: string | null }>;
+  refreshBlockedUsers: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -90,7 +100,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+
+  const refreshBlockedUsers = useCallback(async () => {
+    const uid = user?.id ?? (!isSupabaseConfigured ? 'preview-user' : null);
+    if (!uid) {
+      setBlockedUserIds([]);
+      return;
+    }
+    const rows = await fetchBlockedUsers(uid);
+    setBlockedUserIds(rows.map((r) => r.blocked_id));
+  }, [user?.id]);
+
+  useEffect(() => {
+    void refreshBlockedUsers();
+  }, [refreshBlockedUsers]);
+
+  const isUserBlocked = useCallback(
+    (targetUserId?: string | null) =>
+      Boolean(targetUserId && blockedUserIds.includes(targetUserId)),
+    [blockedUserIds]
+  );
+
+  const blockHost = useCallback(
+    async (targetUserId: string) => {
+      const uid = user?.id ?? (!isSupabaseConfigured ? 'preview-user' : null);
+      if (!uid) return { error: 'Please sign in to block a host.' };
+      const res = await blockUserAccount(uid, targetUserId);
+      if (!res.error) {
+        setBlockedUserIds((prev) =>
+          prev.includes(targetUserId) ? prev : [...prev, targetUserId]
+        );
+      }
+      return res;
+    },
+    [user?.id]
+  );
+
+  const unblockHost = useCallback(
+    async (targetUserId: string) => {
+      const uid = user?.id ?? (!isSupabaseConfigured ? 'preview-user' : null);
+      if (!uid) return { error: 'Please sign in to unblock a host.' };
+      const res = await unblockUserAccount(uid, targetUserId);
+      if (!res.error) {
+        setBlockedUserIds((prev) => prev.filter((id) => id !== targetUserId));
+      }
+      return res;
+    },
+    [user?.id]
+  );
 
   const fetchOrCreateProfile = useCallback(async (authUser: User): Promise<Profile | null> => {
     if (!supabase) return null;
@@ -394,6 +453,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
         refreshProfile,
         updateProfile,
+        blockedUserIds,
+        isUserBlocked,
+        blockHost,
+        unblockHost,
+        refreshBlockedUsers,
       }}
     >
       {children}

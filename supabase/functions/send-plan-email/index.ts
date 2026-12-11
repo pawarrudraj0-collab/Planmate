@@ -14,7 +14,9 @@ type EmailEventStatus =
   | 'approved_pending_payment'
   | 'confirmed'
   | 'request_declined'
-  | 'plan_cancelled';
+  | 'plan_cancelled'
+  | 'plan_flagged'
+  | 'plan_updated';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -30,6 +32,60 @@ function escapeHtml(text: string): string {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
+}
+
+async function dispatchEmail(params: {
+  toEmail: string;
+  subject: string;
+  html: string;
+  brevoApiKey?: string;
+  brevoSenderEmail?: string;
+  brevoSenderName: string;
+  resendApiKey?: string;
+  resendFromEmail: string;
+}): Promise<{ ok: boolean; provider: string; error?: string; id?: string | null }> {
+  if (params.brevoApiKey && params.brevoSenderEmail) {
+    const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': params.brevoApiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: params.brevoSenderName, email: params.brevoSenderEmail },
+        to: [{ email: params.toEmail }],
+        subject: params.subject,
+        htmlContent: params.html,
+      }),
+    });
+
+    if (!brevoRes.ok) {
+      return { ok: false, provider: 'brevo', error: await brevoRes.text() };
+    }
+    const brevoData = await brevoRes.json();
+    return { ok: true, provider: 'brevo', id: brevoData.messageId ?? null };
+  }
+
+  const resendRes = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${params.resendApiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: params.resendFromEmail,
+      to: [params.toEmail],
+      subject: params.subject,
+      html: params.html,
+    }),
+  });
+
+  if (!resendRes.ok) {
+    return { ok: false, provider: 'resend', error: await resendRes.text() };
+  }
+  const resendData = await resendRes.json();
+  return { ok: true, provider: 'resend', id: resendData.id ?? null };
 }
 
 Deno.serve(async (req: Request) => {
@@ -95,6 +151,8 @@ Deno.serve(async (req: Request) => {
     ticket_code?: string | null;
     applicant_name?: string | null;
     applicant_username?: string | null;
+    reason?: string | null;
+    changes?: string[] | null;
   };
   try {
     body = await req.json();
@@ -107,49 +165,14 @@ Deno.serve(async (req: Request) => {
   }
 
   const adminClient = createClient(supabaseUrl, supabaseServiceKey);
-  const targetUserId = body.recipient_user_id || caller.id;
-  const isHostAlert =
-    body.status === 'host_new_request' || body.status === 'host_new_attendee';
-
-  const [{ data: plan }, { data: targetAuth }, { data: participant }, { data: callerProfile }] =
-    await Promise.all([
-      adminClient
-        .from('plans')
-        .select('id, title, starts_at, location_name, area, city, host_id')
-        .eq('id', body.plan_id)
-        .maybeSingle(),
-      adminClient.auth.admin.getUserById(targetUserId),
-      adminClient
-        .from('plan_participants')
-        .select('ticket_code, status')
-        .eq('plan_id', body.plan_id)
-        .eq('user_id', isHostAlert ? caller.id : targetUserId)
-        .maybeSingle(),
-      isHostAlert
-        ? adminClient
-            .from('profiles')
-            .select('full_name, username')
-            .eq('id', caller.id)
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
-    ]);
+  const { data: plan } = await adminClient
+    .from('plans')
+    .select('id, title, starts_at, location_name, area, city, host_id')
+    .eq('id', body.plan_id)
+    .maybeSingle();
 
   if (!plan) {
     return jsonResponse({ error: 'Plan not found' }, 404);
-  }
-
-  const isHostNotifying = caller.id === plan.host_id;
-  const isSelfNotifying = caller.id === targetUserId;
-  const isGuestNotifyingHost =
-    isHostAlert && targetUserId === plan.host_id && Boolean(participant);
-
-  if (!isHostNotifying && !isSelfNotifying && !isGuestNotifyingHost) {
-    return jsonResponse({ error: 'Forbidden' }, 403);
-  }
-
-  const recipientEmail = targetAuth?.user?.email || body.to_email || null;
-  if (!recipientEmail) {
-    return jsonResponse({ sent: false, skipped: true, reason: 'Recipient has no email address.' });
   }
 
   const formattedDate = new Date(plan.starts_at).toLocaleString('en-IN', {
@@ -166,8 +189,170 @@ Deno.serve(async (req: Request) => {
   const planAttendeesLink = `${baseUrl}/plans/${plan.id}?focus=attendees`;
   const inboxDeepLink = `${baseUrl}/dashboard?tab=inbox&plan=${plan.id}&focus=request`;
   const discoverLink = `${baseUrl}/discover`;
-  const ticketCode = body.ticket_code || participant?.ticket_code || null;
 
+  // Special Broadcast Route 1: plan_flagged -> resolves host email securely, never exposes reporter
+  if (body.status === 'plan_flagged') {
+    if (caller.id === plan.host_id) {
+      return jsonResponse({ error: 'Hosts cannot flag their own plan' }, 403);
+    }
+    const { data: hostAuth } = await adminClient.auth.admin.getUserById(plan.host_id);
+    const hostEmail = hostAuth?.user?.email;
+    if (!hostEmail) {
+      return jsonResponse({ sent: false, skipped: true, reason: 'Host has no email address.' });
+    }
+    const cleanReason = body.reason?.trim() || 'Community guideline review';
+    const html = `
+      <div style="font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#FAF7EE; padding:32px 16px; color:#111111;">
+        <div style="max-width:560px; margin:0 auto; background:#FFFFFF; border:2px solid #111111; border-radius:8px; box-shadow:6px 6px 0px #111111; padding:28px;">
+          <span style="display:inline-block; background:#FFE58F; color:#111111; border:2px solid #111111; border-radius:4px; padding:4px 10px; font-family:monospace; font-size:11px; font-weight:700; letter-spacing:0.12em;">
+            PLAN REVIEW NOTICE
+          </span>
+          <h1 style="font-size:24px; line-height:1.15; font-weight:800; margin:14px 0 10px; color:#111111;">
+            Your plan was flagged for review
+          </h1>
+          <p style="font-size:14px; line-height:1.55; color:#3F3B37; margin:0 0 20px;">
+            Your plan "${escapeHtml(plan.title)}" was flagged by a community member. Please review your event details to ensure they follow PlanMate community guidelines.
+          </p>
+          <div style="background:#FAF7EE; border:2px solid #111111; border-radius:6px; padding:16px; font-size:13px; margin-bottom:22px;">
+            <p style="margin:0 0 6px;"><strong>Plan:</strong> ${escapeHtml(plan.title)}</p>
+            <p style="margin:0;"><strong>Flagged Reason:</strong> ${escapeHtml(cleanReason)}</p>
+          </div>
+          <a href="${escapeHtml(planStatusLink)}" style="display:inline-block; background:#D9452B; color:#FFFFFF; border:2px solid #111111; box-shadow:3px 3px 0px #111111; text-decoration:none; padding:12px 22px; border-radius:6px; font-size:13px; font-weight:800;">
+            Review Your Plan →
+          </a>
+        </div>
+      </div>
+    `;
+    const result = await dispatchEmail({
+      toEmail: hostEmail,
+      subject: `Review Notice: ${plan.title} was flagged`,
+      html,
+      brevoApiKey,
+      brevoSenderEmail,
+      brevoSenderName,
+      resendApiKey,
+      resendFromEmail,
+    });
+    return jsonResponse(
+      result.ok ? { sent: true, provider: result.provider, id: result.id } : { sent: false, error: result.error },
+      result.ok ? 200 : 502
+    );
+  }
+
+  // Special Broadcast Route 2: plan_updated -> emails all active participants
+  if (body.status === 'plan_updated') {
+    if (caller.id !== plan.host_id) {
+      return jsonResponse({ error: 'Only the plan host can send plan update broadcasts' }, 403);
+    }
+
+    const { data: activeParticipants } = await adminClient
+      .from('plan_participants')
+      .select('user_id')
+      .eq('plan_id', plan.id)
+      .in('status', ['confirmed', 'requested', 'approved_pending_payment'])
+      .neq('user_id', plan.host_id);
+
+    const uniqueUserIds = Array.from(
+      new Set(((activeParticipants as Array<{ user_id: string }> | null) ?? []).map((p) => p.user_id))
+    );
+
+    if (uniqueUserIds.length === 0) {
+      return jsonResponse({ sent: false, skipped: true, reason: 'No active participants to notify.' });
+    }
+
+    const changesList = Array.isArray(body.changes) && body.changes.length > 0
+      ? body.changes
+      : ['The host updated event details.'];
+
+    const changesHtml = changesList
+      .map((c) => `<li style="margin:0 0 4px;">${escapeHtml(c)}</li>`)
+      .join('');
+
+    const html = `
+      <div style="font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#FAF7EE; padding:32px 16px; color:#111111;">
+        <div style="max-width:560px; margin:0 auto; background:#FFFFFF; border:2px solid #111111; border-radius:8px; box-shadow:6px 6px 0px #111111; padding:28px;">
+          <span style="display:inline-block; background:#FFE58F; color:#111111; border:2px solid #111111; border-radius:4px; padding:4px 10px; font-family:monospace; font-size:11px; font-weight:700; letter-spacing:0.12em;">
+            EVENT DETAILS UPDATED
+          </span>
+          <h1 style="font-size:24px; line-height:1.15; font-weight:800; margin:14px 0 10px; color:#111111;">
+            ${escapeHtml(plan.title)}
+          </h1>
+          <p style="font-size:14px; line-height:1.55; color:#3F3B37; margin:0 0 16px;">
+            The host updated details for this plan. Review what changed below:
+          </p>
+          <ul style="background:#FFE58F; border:2px solid #111111; border-radius:6px; padding:14px 18px 14px 30px; font-size:13px; font-weight:700; color:#111111; margin:0 0 18px;">
+            ${changesHtml}
+          </ul>
+          <div style="background:#FAF7EE; border:2px solid #111111; border-radius:6px; padding:16px; font-size:13px; margin-bottom:22px;">
+            <p style="margin:0 0 6px;"><strong>When:</strong> ${escapeHtml(formattedDate)}</p>
+            <p style="margin:0;"><strong>Where:</strong> ${escapeHtml(venue)}</p>
+          </div>
+          <a href="${escapeHtml(planStatusLink)}" style="display:inline-block; background:#D9452B; color:#FFFFFF; border:2px solid #111111; box-shadow:3px 3px 0px #111111; text-decoration:none; padding:12px 22px; border-radius:6px; font-size:13px; font-weight:800;">
+            View Updated Plan →
+          </a>
+        </div>
+      </div>
+    `;
+
+    let sentCount = 0;
+    for (const uid of uniqueUserIds) {
+      const { data: uAuth } = await adminClient.auth.admin.getUserById(uid);
+      const uEmail = uAuth?.user?.email;
+      if (!uEmail) continue;
+      const res = await dispatchEmail({
+        toEmail: uEmail,
+        subject: `Plan Updated: ${plan.title}`,
+        html,
+        brevoApiKey,
+        brevoSenderEmail,
+        brevoSenderName,
+        resendApiKey,
+        resendFromEmail,
+      });
+      if (res.ok) sentCount += 1;
+    }
+
+    return jsonResponse({ sent: sentCount > 0, sent_count: sentCount });
+  }
+
+  // Standard single-recipient route
+  const targetUserId = body.recipient_user_id || caller.id;
+  const isHostAlert =
+    body.status === 'host_new_request' || body.status === 'host_new_attendee';
+
+  const [{ data: targetAuth }, { data: participant }, { data: callerProfile }] =
+    await Promise.all([
+      adminClient.auth.admin.getUserById(targetUserId),
+      adminClient
+        .from('plan_participants')
+        .select('ticket_code, status')
+        .eq('plan_id', body.plan_id)
+        .eq('user_id', isHostAlert ? caller.id : targetUserId)
+        .maybeSingle(),
+      isHostAlert
+        ? adminClient
+            .from('profiles')
+            .select('full_name, username')
+            .eq('id', caller.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+
+  const isHostNotifying = caller.id === plan.host_id;
+  const isSelfNotifying = caller.id === targetUserId;
+  const isGuestNotifyingHost =
+    isHostAlert && targetUserId === plan.host_id && Boolean(participant);
+
+  if (!isHostNotifying && !isSelfNotifying && !isGuestNotifyingHost) {
+    return jsonResponse({ error: 'Forbidden' }, 403);
+  }
+
+  const recipientEmail = targetAuth?.user?.email || body.to_email || null;
+  if (!recipientEmail) {
+    return jsonResponse({ sent: false, skipped: true, reason: 'Recipient has no email address.' });
+  }
+
+  const ticketCode = body.ticket_code || participant?.ticket_code || null;
   const actorName = body.applicant_name || callerProfile?.full_name || 'A PlanMate member';
   const actorUsername = body.applicant_username || callerProfile?.username || null;
   const actorLabel = actorUsername ? `${actorName} (@${actorUsername})` : actorName;
@@ -186,8 +371,6 @@ Deno.serve(async (req: Request) => {
     case 'host_new_request':
       subject = `New join request for ${plan.title}`;
       badgeLabel = 'HOST ACTION REQUIRED';
-      badgeBg = '#FFE58F';
-      badgeColor = '#111111';
       headline = `New request from ${actorName}`;
       intro = `${actorLabel} requested to join "${plan.title}". Review their profile and approve or decline from your Host Inbox.`;
       statusText = 'PENDING YOUR APPROVAL';
@@ -208,8 +391,6 @@ Deno.serve(async (req: Request) => {
     case 'request_pending':
       subject = `Request sent: ${plan.title}`;
       badgeLabel = 'REGISTRATION PENDING';
-      badgeBg = '#FFE58F';
-      badgeColor = '#111111';
       headline = plan.title;
       intro = `Your request for "${plan.title}" has been submitted and is pending host approval. We will email you right away when the host responds.`;
       statusText = 'REQUESTED · AWAITING HOST';
@@ -219,8 +400,6 @@ Deno.serve(async (req: Request) => {
     case 'approved_pending_payment':
       subject = `Approved — Complete Payment: ${plan.title}`;
       badgeLabel = '15-MIN SEAT HOLD ACTIVE';
-      badgeBg = '#FFE58F';
-      badgeColor = '#111111';
       headline = plan.title;
       intro =
         'Your join request was approved! Complete checkout within 15 minutes to lock your seat.';
@@ -232,7 +411,6 @@ Deno.serve(async (req: Request) => {
       subject = `Update on your request: ${plan.title}`;
       badgeLabel = 'REQUEST UPDATE';
       badgeBg = '#FAF7EE';
-      badgeColor = '#111111';
       headline = plan.title;
       intro = `The host wasn't able to accommodate your join request for "${plan.title}" this time. Explore other upcoming plans nearby on PlanMate.`;
       statusText = 'NOT APPROVED';
@@ -299,52 +477,21 @@ Deno.serve(async (req: Request) => {
     </div>
   `;
 
-  if (useBrevo && brevoApiKey && brevoSenderEmail) {
-    const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': brevoApiKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        sender: { name: brevoSenderName, email: brevoSenderEmail },
-        to: [{ email: recipientEmail }],
-        subject,
-        htmlContent: html,
-      }),
-    });
-
-    if (!brevoRes.ok) {
-      const errText = await brevoRes.text();
-      console.warn('[send-plan-email] Brevo API error:', errText);
-      return jsonResponse({ sent: false, provider: 'brevo', error: errText }, 502);
-    }
-
-    const brevoData = await brevoRes.json();
-    return jsonResponse({ sent: true, provider: 'brevo', messageId: brevoData.messageId ?? null });
-  }
-
-  const resendRes = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendApiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: resendFromEmail,
-      to: [recipientEmail],
-      subject,
-      html,
-    }),
+  const result = await dispatchEmail({
+    toEmail: recipientEmail,
+    subject,
+    html,
+    brevoApiKey,
+    brevoSenderEmail,
+    brevoSenderName,
+    resendApiKey,
+    resendFromEmail,
   });
 
-  if (!resendRes.ok) {
-    const errText = await resendRes.text();
-    console.warn('[send-plan-email] Resend API error:', errText);
-    return jsonResponse({ sent: false, provider: 'resend', error: errText }, 502);
+  if (!result.ok) {
+    console.warn(`[send-plan-email] ${result.provider} API error:`, result.error);
+    return jsonResponse({ sent: false, provider: result.provider, error: result.error }, 502);
   }
 
-  const resendData = await resendRes.json();
-  return jsonResponse({ sent: true, provider: 'resend', id: resendData.id ?? null });
+  return jsonResponse({ sent: true, provider: result.provider, id: result.id ?? null });
 });

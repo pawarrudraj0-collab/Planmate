@@ -130,7 +130,7 @@ function PlanMateCompassStar() {
 }
 
 export function LandingPage() {
-  const { user, isConfigured } = useAuth();
+  const { user, isConfigured, isUserBlocked } = useAuth();
   const pageRef = useRef<HTMLDivElement | null>(null);
   const [livePlans, setLivePlans] = useState<PlanWithMeta[]>([]);
   const [revealTick, setRevealTick] = useState(0);
@@ -151,8 +151,9 @@ export function LandingPage() {
 
   useRevealOnScroll(pageRef, revealTick);
 
+  const visibleLivePlans = livePlans.filter((p) => !isUserBlocked(p.host_id));
   const displayedPlans =
-    livePlans.length > 0 ? livePlans : FEATURED_SAMPLE_PLANS.slice(0, 3);
+    visibleLivePlans.length > 0 ? visibleLivePlans : FEATURED_SAMPLE_PLANS.slice(0, 3);
 
   return (
     <div ref={pageRef} className="bg-[#FAF7EE] text-[#111111]">

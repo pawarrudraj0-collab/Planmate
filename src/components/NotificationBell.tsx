@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Bell, CheckCheck } from 'lucide-react';
+import { ArrowRight, Bell, CheckCheck, Flag } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   fetchNotifications,
@@ -44,7 +44,8 @@ function resolveNotificationTarget(item: Notification): string | null {
       type === 'request_pending' ||
       type === 'request_declined' ||
       type === 'plan_cancelled' ||
-      type === 'plan_updated'
+      type === 'plan_updated' ||
+      type === 'plan_flagged'
     ) {
       return `/plans/${planId}?focus=status&notif=${encodeURIComponent(item.id)}`;
     }
@@ -188,7 +189,14 @@ export function NotificationBell() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#111111]">{item.title}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111111]">
+                      {item.type === 'plan_flagged' && (
+                        <span className="inline-flex h-4 w-4 items-center justify-center rounded-[3px] border border-[#111111] bg-[#FFE58F]">
+                          <Flag className="h-2.5 w-2.5 text-[#D9452B]" strokeWidth={2.5} />
+                        </span>
+                      )}
+                      {item.title}
+                    </span>
                     <div className="flex shrink-0 items-center gap-1.5">
                       {!item.is_read && (
                         <span className="h-2 w-2 rounded-full bg-[#D9452B]" />

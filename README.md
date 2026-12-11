@@ -76,7 +76,8 @@
    9. `009_approval_notifications.sql` — dual in-app notifications (`join_request`, `request_pending`, `request_approved`) for host and applicant
    10. `010_profile_banners_prompts_storage.sql` — profile banners, icebreaker prompts, Twitter/Website socials & `profile-media` Storage bucket
    11. `011_split_payouts_and_razorpay_route.sql` — `host_payout_accounts` & `host_payouts` ledger separating 100% host ticket share from Convenience Fee (incl. all taxes)
-   12. *(Optional)* `seed.sql` — sample Mumbai plans across all 5 categories (run after at least one user signs up)
+   12. `012_user_blocks_flag_and_plan_edits.sql` — `user_blocks` table with RLS, `notify_plan_flagged()`, and `notify_plan_updated()` cross-user RPCs
+   13. *(Optional)* `seed.sql` — sample Mumbai plans across all 5 categories (run after at least one user signs up)
 
 4. **Deploy Supabase Edge Functions & Server Secrets**
    ```bash

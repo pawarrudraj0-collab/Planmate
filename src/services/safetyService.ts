@@ -1,4 +1,7 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { blockUserAccount, fetchBlockedUsers } from './blockService';
+import { sendPlanStatusEmail } from './emailService';
+import { addPreviewNotification } from './notificationsService';
 import { cancelOrLeavePlan, type HostProfileSummary } from './plansService';
 import type { Payment, Plan, Profile, Report } from '../types/planmate';
 
@@ -51,17 +54,9 @@ const previewReportsStore: AdminReportItem[] = [
 const previewBlocksSet = new Set<string>();
 
 export async function fetchBlockedUserIds(blockerId: string | null): Promise<string[]> {
-  if (!isSupabaseConfigured || !supabase || !blockerId) {
-    return Array.from(previewBlocksSet);
-  }
-
-  const { data, error } = await supabase
-    .from('blocks')
-    .select('blocked_id')
-    .eq('blocker_id', blockerId);
-
-  if (error || !data) return [];
-  return (data as Array<{ blocked_id: string }>).map((row) => row.blocked_id);
+  if (!blockerId) return Array.from(previewBlocksSet);
+  const rows = await fetchBlockedUsers(blockerId);
+  return Array.from(new Set([...Array.from(previewBlocksSet), ...rows.map((r) => r.blocked_id)]));
 }
 
 export async function blockUser(
@@ -71,22 +66,11 @@ export async function blockUser(
   if (blockerId === blockedId) {
     return { error: 'You cannot block yourself.' };
   }
-
   if (!isSupabaseConfigured || !supabase) {
     previewBlocksSet.add(blockedId);
     return { error: null };
   }
-
-  const { error } = await supabase.from('blocks').insert({
-    blocker_id: blockerId,
-    blocked_id: blockedId,
-  });
-
-  if (error && error.code !== '23505') {
-    return { error: error.message };
-  }
-
-  return { error: null };
+  return blockUserAccount(blockerId, blockedId);
 }
 
 export async function submitReport(input: {
@@ -104,6 +88,16 @@ export async function submitReport(input: {
   }
 
   if (!isSupabaseConfigured || !supabase) {
+    if (input.targetPlanId) {
+      const alreadyReported = previewReportsStore.some(
+        (r) =>
+          r.reporter_id === input.reporterId && r.target_plan_id === input.targetPlanId
+      );
+      if (alreadyReported) {
+        return { error: 'You have already flagged this plan.' };
+      }
+    }
+
     previewReportsStore.unshift({
       id: `rep-preview-${Date.now()}`,
       reporter_id: input.reporterId,
@@ -118,10 +112,32 @@ export async function submitReport(input: {
       created_at: new Date().toISOString(),
     });
 
+    if (input.targetPlanId) {
+      addPreviewNotification({
+        type: 'plan_flagged',
+        title: 'Your plan was flagged for review',
+        body: `Your plan "${input.targetPlanTitle || 'Hosted Plan'}" was flagged (Reason: ${input.reason}).`,
+        link: `/plans/${input.targetPlanId}?focus=status`,
+      });
+    }
+
     if (input.alsoBlockUser && input.targetUserId) {
       previewBlocksSet.add(input.targetUserId);
     }
     return { error: null };
+  }
+
+  if (input.targetPlanId) {
+    const { data: existingReport } = await supabase
+      .from('reports')
+      .select('id')
+      .eq('reporter_id', input.reporterId)
+      .eq('target_plan_id', input.targetPlanId)
+      .maybeSingle();
+
+    if (existingReport) {
+      return { error: 'You have already flagged this plan.' };
+    }
   }
 
   const { error } = await supabase.from('reports').insert({
@@ -134,6 +150,23 @@ export async function submitReport(input: {
 
   if (error) {
     return { error: error.message };
+  }
+
+  if (input.targetPlanId) {
+    try {
+      await supabase.rpc('notify_plan_flagged', {
+        p_plan_id: input.targetPlanId,
+        p_reason: input.reason,
+      });
+    } catch {
+      // Non-blocking if migration 012 is not applied yet
+    }
+
+    void sendPlanStatusEmail({
+      planId: input.targetPlanId,
+      status: 'plan_flagged',
+      reason: input.reason,
+    });
   }
 
   if (input.alsoBlockUser && input.targetUserId) {

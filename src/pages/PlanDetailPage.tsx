@@ -13,12 +13,15 @@ import {
   Flag,
   Loader2,
   MapPin,
+  Pencil,
   ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   Ticket,
   Users,
   X,
 } from 'lucide-react';
+import { EditPlanModal } from '../components/EditPlanModal';
 import { FeedbackModal } from '../components/FeedbackModal';
 import { PaymentCheckoutModal } from '../components/PaymentCheckoutModal';
 import { PendingApprovalCard } from '../components/PendingApprovalCard';
@@ -75,7 +78,15 @@ function formatHoldRemaining(targetIso: string | null | undefined, previewTarget
 export function PlanDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const { user, profile, isConfigured } = useAuth();
+  const {
+    user,
+    profile,
+    isConfigured,
+    isUserBlocked,
+    blockHost,
+    unblockHost,
+    refreshBlockedUsers,
+  } = useAuth();
 
   const [detail, setDetail] = useState<PlanDetailData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -86,6 +97,8 @@ export function PlanDetailPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [editPlanOpen, setEditPlanOpen] = useState(false);
+  const [unblockingHost, setUnblockingHost] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<{
     profile: HostProfileSummary;
@@ -265,6 +278,48 @@ export function PlanDetailPage() {
   const { plan, participants, currentUserParticipant } = detail;
   const effectiveStatus = currentEffectiveStatus;
   const isHost = Boolean((user && user.id === plan.host_id) || (!isConfigured && previewAsHost));
+
+  if (!isHost && isUserBlocked(plan.host_id)) {
+    return (
+      <section className="mx-auto max-w-2xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="rounded-[8px] border-2 border-[#111111] bg-[#FFFFFF] p-8 text-center shadow-[6px_6px_0px_#111111] sm:p-10">
+          <span className="inline-flex items-center gap-1.5 rounded-[4px] border-2 border-[#111111] bg-[#FFE58F] px-3 py-1 font-mono text-xs font-bold uppercase text-[#111111]">
+            <ShieldOff className="h-4 w-4 text-[#D9452B]" strokeWidth={2.25} />
+            Host Blocked
+          </span>
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-[#111111]">
+            Host Blocked
+          </h1>
+          <p className="mt-2.5 text-sm font-medium leading-relaxed text-[#3F3B37]">
+            You have blocked this host, so their events and profile are hidden from you.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/discover"
+              className="brutal-btn inline-flex min-h-[44px] items-center rounded-[6px] bg-[#FFFFFF] px-5 py-2.5 text-xs font-bold text-[#111111]"
+            >
+              Back to Explore
+            </Link>
+            <button
+              type="button"
+              disabled={unblockingHost}
+              onClick={async () => {
+                setUnblockingHost(true);
+                await unblockHost(plan.host_id);
+                await loadDetail({ silent: true });
+                setUnblockingHost(false);
+              }}
+              className="brutal-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] bg-[#153E35] px-5 py-2.5 text-xs font-bold text-[#FAF7EE] disabled:opacity-50"
+            >
+              {unblockingHost && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Unblock Host
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   const isDiscussionUnlocked = isHost || effectiveStatus === 'confirmed';
   const isClosed = isPlanClosed(plan);
   const effectivePlanStatus =
@@ -278,7 +333,9 @@ export function PlanDetailPage() {
   const totalPrice = plan.base_price_inr + plan.platform_fee_inr;
   const ageCriteriaLabel = formatAgeCriteriaLabel(plan.min_age, plan.max_age);
 
-  const confirmedParticipants = participants.filter((p) => p.status === 'confirmed');
+  const confirmedParticipants = participants.filter(
+    (p) => p.status === 'confirmed' && !isUserBlocked(p.user_id)
+  );
   const pendingRequests = participants.filter(
     (p) => p.role === 'guest' && p.status === 'requested'
   );
@@ -598,14 +655,33 @@ export function PlanDetailPage() {
             </div>
 
             {!isHost && (
-              <button
-                type="button"
-                onClick={() => setReportOpen(true)}
-                className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#111111]"
-              >
-                <Flag className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
-                Report / Block
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await blockHost(plan.host_id);
+                    if (res.error) {
+                      setActionError(res.error);
+                      return;
+                    }
+                    setActionNotice(
+                      'Host blocked. You can unblock anytime from Blocked Accounts.'
+                    );
+                  }}
+                  className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FAF7EE] px-3 py-1.5 text-xs font-bold text-[#111111]"
+                >
+                  <ShieldOff className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+                  Block Host
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(true)}
+                  className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#111111]"
+                >
+                  <Flag className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+                  Report / Block
+                </button>
+              </div>
             )}
           </div>
 
@@ -885,8 +961,7 @@ export function PlanDetailPage() {
                 </div>
               ) : isAtCapacity ? (
                 <div className="mt-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 text-xs font-semibold text-[#3F3B37]">
-                  This plan has reached full capacity ({plan.capacity}/{plan.capacity} seats).
-                  Overbooking is disabled.
+                  This plan has reached full capacity.
                 </div>
               ) : plan.status !== 'open' ? (
                 <div className="mt-4 rounded-[6px] border-2 border-[#111111] bg-[#FAF7EE] p-4 text-xs font-semibold text-[#3F3B37]">
@@ -982,6 +1057,14 @@ export function PlanDetailPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditPlanOpen(true)}
+                    className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-bold text-[#111111]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" strokeWidth={2.25} />
+                    Edit Plan
+                  </button>
                   <button
                     type="button"
                     onClick={() => setTicketOpen(true)}
@@ -1282,12 +1365,30 @@ export function PlanDetailPage() {
         targetUserName={plan.host.full_name}
         targetPlanId={plan.id}
         targetPlanTitle={plan.title}
+        onBlockedOrReported={() => {
+          void refreshBlockedUsers();
+        }}
+      />
+
+      <EditPlanModal
+        isOpen={editPlanOpen}
+        onClose={() => setEditPlanOpen(false)}
+        plan={plan}
+        confirmedCount={confirmedGuests.length}
+        onUpdated={async (msg) => {
+          setActionNotice(msg);
+          await loadDetail({ silent: true });
+        }}
       />
 
       <UserProfileModal
         profile={selectedProfile?.profile ?? null}
         userId={selectedProfile?.profile.id ?? null}
         onClose={() => setSelectedProfile(null)}
+        onBlocked={() => {
+          setSelectedProfile(null);
+          setActionNotice('Host blocked. You can unblock anytime from Blocked Accounts.');
+        }}
         pendingDecision={
           selectedProfile?.participantId
             ? {
@@ -1355,7 +1456,7 @@ export function PlanDetailPage() {
               </button>
             ) : isAtCapacity || plan.status !== 'open' ? (
               <span className="inline-flex min-h-[44px] shrink-0 items-center rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] px-3.5 font-mono text-xs font-bold text-[#3F3B37]">
-                {isAtCapacity ? 'Full' : plan.status}
+                {isAtCapacity ? 'Full Capacity' : plan.status}
               </span>
             ) : (
               <button

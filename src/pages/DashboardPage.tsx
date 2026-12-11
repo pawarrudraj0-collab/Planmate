@@ -14,9 +14,12 @@ import {
   MapPin,
   Pencil,
   Plus,
+  ShieldOff,
   Ticket,
   X,
 } from 'lucide-react';
+import { BlockedUsersModal } from '../components/BlockedUsersModal';
+import { EditPlanModal } from '../components/EditPlanModal';
 import { EditProfileModal } from '../components/EditProfileModal';
 import { FeedbackModal } from '../components/FeedbackModal';
 import { TicketModal } from '../components/TicketModal';
@@ -58,7 +61,7 @@ function computeAge(dob?: string | null): number | null {
 }
 
 export function DashboardPage() {
-  const { user, profile, isConfigured } = useAuth();
+  const { user, profile, isConfigured, blockedUserIds } = useAuth();
   const [searchParams] = useSearchParams();
 
   const [tab, setTab] = useState<DashboardTab>('upcoming');
@@ -80,6 +83,11 @@ export function DashboardPage() {
     participants: ParticipantWithProfile[];
   } | null>(null);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [blockedModalOpen, setBlockedModalOpen] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<{
+    plan: PlanWithMeta;
+    confirmedCount: number;
+  } | null>(null);
   const [ticketView, setTicketView] = useState<{
     plan: PlanWithMeta;
     ticketCode: string;
@@ -384,6 +392,14 @@ export function DashboardPage() {
                 <Pencil className="h-3.5 w-3.5" strokeWidth={2.25} />
                 Edit Profile
               </button>
+              <button
+                type="button"
+                onClick={() => setBlockedModalOpen(true)}
+                className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FAF7EE] px-4 py-2 text-xs font-bold text-[#111111]"
+              >
+                <ShieldOff className="h-3.5 w-3.5 text-[#D9452B]" strokeWidth={2.25} />
+                Blocked Hosts{blockedUserIds.length > 0 ? ` (${blockedUserIds.length})` : ''}
+              </button>
               <Link
                 to="/plans/new"
                 className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#D9452B] px-5 py-2 text-xs font-bold text-[#FFFFFF]"
@@ -553,6 +569,26 @@ export function DashboardPage() {
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                  {userRole === 'host' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const detail = await fetchPlanById(plan.id, effectiveUserId);
+                        const confirmedCount =
+                          detail?.participants.filter(
+                            (p) => p.role === 'guest' && p.status === 'confirmed'
+                          ).length ?? plan.confirmed_count;
+                        setEditingPlan({
+                          plan: detail?.plan ?? plan,
+                          confirmedCount,
+                        });
+                      }}
+                      className="brutal-btn inline-flex items-center gap-1.5 rounded-[6px] bg-[#FAF7EE] px-4 py-2 text-xs font-bold text-[#111111]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" strokeWidth={2.25} />
+                      Edit Plan
+                    </button>
+                  )}
                   {userStatus === 'confirmed' && (
                     <button
                       type="button"
@@ -1071,6 +1107,24 @@ export function DashboardPage() {
         initialProfile={profile}
         fallbackName={displayName}
       />
+
+      <BlockedUsersModal
+        isOpen={blockedModalOpen}
+        onClose={() => setBlockedModalOpen(false)}
+      />
+
+      {editingPlan && (
+        <EditPlanModal
+          isOpen={Boolean(editingPlan)}
+          onClose={() => setEditingPlan(null)}
+          plan={editingPlan.plan}
+          confirmedCount={editingPlan.confirmedCount}
+          onUpdated={async (msg) => {
+            setActionMessage(msg);
+            await loadDashboard();
+          }}
+        />
+      )}
 
       {ticketView && (
         <TicketModal

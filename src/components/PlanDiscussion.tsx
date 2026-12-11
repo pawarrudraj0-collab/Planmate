@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Lock, Megaphone, MessageSquare, Send, Sparkles } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { PlanMessage } from '../types/planmate';
 
@@ -75,6 +76,7 @@ export function PlanDiscussion({
   isUnlocked,
   isHost,
 }: PlanDiscussionProps) {
+  const { isUserBlocked } = useAuth();
   const [messages, setMessages] = useState<DiscussionMessage[]>(() => {
     if (!isSupabaseConfigured) {
       return (
@@ -172,14 +174,19 @@ export function PlanDiscussion({
     };
   }, [planId, hostId, hostName, isUnlocked]);
 
+  const visibleMessages = useMemo(
+    () => messages.filter((m) => !isUserBlocked(m.sender_id)),
+    [messages, isUserBlocked]
+  );
+
   const latestAnnouncement = useMemo(
-    () => [...messages].reverse().find((m) => m.is_host_announcement) ?? null,
-    [messages]
+    () => [...visibleMessages].reverse().find((m) => m.is_host_announcement) ?? null,
+    [visibleMessages]
   );
 
   const regularMessages = useMemo(
-    () => messages.filter((m) => !m.is_host_announcement || m.id !== latestAnnouncement?.id),
-    [messages, latestAnnouncement]
+    () => visibleMessages.filter((m) => !m.is_host_announcement || m.id !== latestAnnouncement?.id),
+    [visibleMessages, latestAnnouncement]
   );
 
   const handleSend = async (e: FormEvent) => {

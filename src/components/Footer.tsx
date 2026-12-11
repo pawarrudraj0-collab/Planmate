@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Compass } from 'lucide-react';
 import { APPROVED_CATEGORIES } from '../data/samplePlans';
-import { isSupabaseConfigured } from '../lib/supabase';
 import { TermsModal } from './TermsModal';
 
 export function Footer() {
@@ -30,19 +29,6 @@ export function Footer() {
               Structured activity planning and people-matching for real-world gatherings.
               Atomic capacity, host accountability, and transparent INR ticketing.
             </p>
-
-            <div className="mt-5 inline-flex items-center gap-2 rounded-[6px] border-2 border-[#111111] bg-[#FFFFFF] px-3 py-1.5 font-mono text-[11px] font-bold text-[#111111] shadow-[3px_3px_0px_#111111]">
-              <span
-                className={`h-2 w-2 rounded-full border border-[#111111] ${
-                  isSupabaseConfigured ? 'bg-[#153E35]' : 'bg-[#D9452B]'
-                }`}
-              />
-              <span>
-                {isSupabaseConfigured
-                  ? 'Live Supabase backend connected · INR (₹)'
-                  : 'Local Preview Mode · Configure .env for live Supabase'}
-              </span>
-            </div>
           </div>
 
           {/* Navigation Columns */}
